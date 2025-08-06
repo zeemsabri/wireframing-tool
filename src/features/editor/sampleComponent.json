@@ -1,0 +1,19 @@
+{
+  "prompt": "This is a sample component structure. Provide this to an AI to generate a new component. The 'type' must be a unique PascalCase identifier. The 'render' function in the original componentDefinitions.js is not needed here; the backend does not use it. The 'definition' object contains the default properties for a new instance of this component on the canvas.",
+  "type": "NewComponentType",
+  "name": "My New Component",
+  "category": "Custom",
+  "definition": {
+    "size": {
+      "width": 150,
+      "height": 150
+    },
+    "content": {
+      "labelText": "New Label"
+    }
+  },
+  "icon": {
+    "name": "new-component-icon",
+    "svg_content": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"></path></svg>"
+  }
+}

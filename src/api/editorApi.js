@@ -2,14 +2,40 @@
 
 import api from './axiosConfig'; // Use the shared axios instance
 
+// --- Component API ---
+
 /**
- * Updates the name of a specific wireframe version.
- * @param {string} projectId - The ID of the project.
- * @param {string} wireframeId - The ID of the wireframe.
- * @param {string} versionId - The ID of the version to update.
- * @param {string} name - The new name for the version.
+ * Fetches all available components from the API.
+ * @returns {Promise<Object>} A map of components, keyed by their type.
+ */
+export const getComponents = async () => {
+  try {
+    const response = await api.get('/components');
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching components:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
+/**
+ * Uploads a new component definition to the server.
+ * @param {Object} componentData - The component data to upload.
  * @returns {Promise<Object>} The API response data.
  */
+export const uploadComponent = async (componentData) => {
+  try {
+    const response = await api.post('/components', componentData);
+    return response.data;
+  } catch (error) {
+    console.error('Error uploading component:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
+
+// --- Existing Wireframe and Version API functions ---
+
 export const updateVersionName = async (projectId, wireframeId, versionId, name) => {
   if (!projectId || !wireframeId || wireframeId === 'undefined' || !versionId) {
     return Promise.reject(new Error("Project ID, valid Wireframe ID, and Version ID are required."));
@@ -23,13 +49,6 @@ export const updateVersionName = async (projectId, wireframeId, versionId, name)
   }
 };
 
-/**
- * Fetches the data for a specific wireframe version.
- * @param {string} projectId - The ID of the project.
- * @param {string} wireframeId - The ID of the wireframe.
- * @param {string} versionId - The ID of the version to fetch, or 'latest'.
- * @returns {Promise<Object>} The API response data.
- */
 export const getVersionData = async (projectId, wireframeId, versionId = 'latest') => {
   if (!projectId || !wireframeId || wireframeId === 'undefined') {
     return Promise.reject(new Error("Project ID and valid Wireframe ID are required."));
@@ -45,11 +64,6 @@ export const getVersionData = async (projectId, wireframeId, versionId = 'latest
   }
 };
 
-/**
- * Fetches the latest wireframe for a project.
- * @param {string} projectId - The ID of the project.
- * @returns {Promise<Object>} The API response data with the latest wireframe.
- */
 export const getLatestWireframe = async (projectId) => {
   if (!projectId) {
     return Promise.reject(new Error("Project ID is required."));
@@ -65,12 +79,6 @@ export const getLatestWireframe = async (projectId) => {
   }
 };
 
-/**
- * Fetches all versions for a given wireframe.
- * @param {string} projectId - The ID of the project.
- * @param {string} wireframeId - The ID of the wireframe.
- * @returns {Promise<Array>} A list of all versions.
- */
 export const getWireframeVersions = async (projectId, wireframeId) => {
 
   if (!projectId || !wireframeId || wireframeId === 'undefined') {
@@ -85,15 +93,6 @@ export const getWireframeVersions = async (projectId, wireframeId) => {
   }
 };
 
-/**
- * Saves the current state of the wireframe as a draft.
- * @param {string} projectId - The ID of the project.
- * @param {string} wireframeId - The ID of the wireframe.
- * @param {Object} data - The wireframe data ({ components, canvasSize }).
- * @param {string} [name] - Optional name for the wireframe.
- * @param {string} [versionId] - Optional version ID to maintain the current version.
- * @returns {Promise<Object>} The API response data.
- */
 export const saveDraft = async (projectId, wireframeId, data, name, versionId) => {
   if (!projectId || !wireframeId || wireframeId === 'undefined') {
     return Promise.reject(new Error("Project ID and valid Wireframe ID are required."));
@@ -102,13 +101,13 @@ export const saveDraft = async (projectId, wireframeId, data, name, versionId) =
     const payload = {
       data: JSON.stringify(data)
     };
-    
+
     if (name) {
       payload.name = name;
     }
 
     const params = versionId ? { version: versionId } : {};
-    
+
     return await api.put(`/projects/${projectId}/wireframes/${wireframeId}`, payload, { params });
   } catch (error) {
     console.error('Error saving draft:', error.response?.data || error.message);
@@ -116,15 +115,6 @@ export const saveDraft = async (projectId, wireframeId, data, name, versionId) =
   }
 };
 
-/**
- * Publishes the current state of the wireframe.
- * @param {string} projectId - The ID of the project.
- * @param {string} wireframeId - The ID of the wireframe.
- * @param {Object} data - The wireframe data ({ components, canvasSize }).
- * @param {string} [name] - Optional name for the wireframe.
- * @param {string} [versionId] - Optional version ID to maintain the current version.
- * @returns {Promise<Object>} The API response data.
- */
 export const publishVersion = async (projectId, wireframeId, data, name, versionId) => {
   if (!projectId || !wireframeId || wireframeId === 'undefined') {
     return Promise.reject(new Error("Project ID and valid Wireframe ID are required."));
@@ -133,13 +123,13 @@ export const publishVersion = async (projectId, wireframeId, data, name, version
     const payload = {
       data: JSON.stringify(data)
     };
-    
+
     if (name) {
       payload.name = name;
     }
-    
+
     const params = versionId ? { version: versionId } : {};
-    
+
     return await api.post(`/projects/${projectId}/wireframes/${wireframeId}/publish`, payload, { params });
 
   } catch (error) {
@@ -148,15 +138,6 @@ export const publishVersion = async (projectId, wireframeId, data, name, version
   }
 };
 
-/**
- * Creates a new, distinct version of the wireframe.
- * @param {string} projectId - The ID of the project.
- * @param {string} wireframeId - The ID of the wireframe.
- * @param {Object} data - The wireframe data ({ components, canvasSize }).
- * @param {string} [name] - Optional name for the wireframe.
- * @param {string} [versionId] - Optional version ID to maintain the current version.
- * @returns {Promise<Object>} The API response data.
- */
 export const createNewVersion = async (projectId, wireframeId, data, name, versionId) => {
   if (!projectId || !wireframeId || wireframeId === 'undefined') {
     return Promise.reject(new Error("Project ID and valid Wireframe ID are required."));
@@ -165,13 +146,13 @@ export const createNewVersion = async (projectId, wireframeId, data, name, versi
     const payload = {
       data: JSON.stringify(data)
     };
-    
+
     if (name) {
       payload.name = name;
     }
-    
+
     const params = versionId ? { version: versionId } : {};
-    
+
     return await api.post(`/projects/${projectId}/wireframes/${wireframeId}/versions`, payload, { params });
 
   } catch (error) {
