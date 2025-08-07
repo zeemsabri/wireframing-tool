@@ -1,187 +1,133 @@
 import { create } from 'zustand';
+import { v4 as uuidv4 } from 'uuid';
 
 /**
  * Wireframe editor state store using zustand
- * This replaces the useReducer and localStorage from the prototype
  */
 const useWireframeStore = create((set, get) => ({
   // State
   components: [],
   selectedIds: [],
   canvasSize: { width: 1920, height: 1080 },
-  history: [],
-  historyIndex: -1,
-  currentVersion: null,
-  
+
   // Actions
-  
+
   /**
-   * Update the state with new values
-   * @param {Object} updates - The state updates to apply
-   * @param {boolean} isTransient - Whether this update should be added to history
-   */
-  updateState: (updates, isTransient = false) => {
-    const state = get();
-    
-    // Create the new state by merging updates
-    const newState = {
-      ...state,
-      ...updates,
-    };
-    
-    if (isTransient) {
-      // For transient updates (like dragging), just update the current state
-      set(newState);
-    } else {
-      // For permanent updates, add to history
-      const newHistory = state.history.slice(0, state.historyIndex + 1);
-      newHistory.push(newState);
-      
-      set({
-        ...newState,
-        history: newHistory,
-        historyIndex: newHistory.length - 1,
-      });
-    }
-  },
-  
-  /**
-   * Undo the last action
-   */
-  undo: () => {
-    const { historyIndex, history } = get();
-    
-    if (historyIndex > 0) {
-      const newIndex = historyIndex - 1;
-      const previousState = history[newIndex];
-      
-      set({
-        ...previousState,
-        historyIndex: newIndex,
-        history,
-      });
-    }
-  },
-  
-  /**
-   * Redo the last undone action
-   */
-  redo: () => {
-    const { historyIndex, history } = get();
-    
-    if (historyIndex < history.length - 1) {
-      const newIndex = historyIndex + 1;
-      const nextState = history[newIndex];
-      
-      set({
-        ...nextState,
-        historyIndex: newIndex,
-        history,
-      });
-    }
-  },
-  
-  /**
-   * Load initial data from the API
-   * @param {Object} data - The wireframe data from the API
+   * Load initial data from the API or local state
+   * @param {Object} data - The wireframe data
    */
   loadInitialData: (data) => {
-    // Initialize with data from the API
-    const initialState = {
+    set({
       components: data.components || [],
       selectedIds: [],
       canvasSize: data.canvasSize || { width: 1920, height: 1080 },
-      currentVersion: data.version || null,
-    };
-    
-    // Initialize history with the initial state
-    set({
-      ...initialState,
-      history: [initialState],
-      historyIndex: 0,
     });
   },
-  
+
   /**
-   * Add a new component to the canvas
-   * @param {Object} component - The component to add
+   * Add a new component to the canvas. It is assigned a new z-index.
+   * @param {Object} newComponent - The component to add
    */
-  addComponent: (component) => {
-    const { components } = get();
-    
-    set((state) => ({
-      ...state,
-      components: [...components, component],
-      selectedIds: [component.id],
-    }));
+  addComponent: (newComponent) => {
+    set(state => {
+      const maxZIndex = state.components.reduce((max, c) => Math.max(max, c.position?.z || 0), 0);
+      const componentWithZIndex = { ...newComponent, position: { ...newComponent.position, z: maxZIndex + 1 } };
+      return { components: [...state.components, componentWithZIndex] };
+    });
   },
-  
+
   /**
-   * Update a component by ID
+   * Update a component by ID.
    * @param {string} id - The ID of the component to update
-   * @param {Object} updates - The updates to apply to the component
-   * @param {boolean} isTransient - Whether this update should be added to history
+   * @param {Object} updates - The updates to apply
    */
-  updateComponent: (id, updates, isTransient = false) => {
-    const { components } = get();
-    
-    const updatedComponents = components.map(c => 
-      c.id === id ? { ...c, ...updates } : c
-    );
-    
-    get().updateState({ components: updatedComponents }, isTransient);
-  },
-  
-  /**
-   * Delete components by IDs
-   * @param {Array} ids - The IDs of the components to delete
-   */
-  deleteComponents: (ids) => {
-    const { components, selectedIds } = get();
-    
-    const updatedComponents = components.filter(c => !ids.includes(c.id));
-    const updatedSelectedIds = selectedIds.filter(id => !ids.includes(id));
-    
-    get().updateState({
-      components: updatedComponents,
-      selectedIds: updatedSelectedIds,
+  updateComponent: (id, updates) => {
+    set(state => {
+      const updatedComponents = state.components.map(c => {
+        if (c.id === id) {
+          return {
+            ...c,
+            ...updates,
+            position: { ...c.position, ...updates.position },
+            size: { ...c.size, ...updates.size }
+          };
+        }
+        return c;
+      });
+      return { components: updatedComponents };
     });
   },
-  
+
   /**
-   * Select components by IDs
-   * @param {Array} ids - The IDs of the components to select
-   * @param {boolean} addToSelection - Whether to add to the current selection
+   * Remove a component by ID.
+   * @param {string} id - The ID of the component to remove
    */
-  selectComponents: (ids, addToSelection = false) => {
-    const { selectedIds } = get();
-    
-    const newSelectedIds = addToSelection
-      ? [...new Set([...selectedIds, ...ids])]
-      : ids;
-    
-    set((state) => ({
-      ...state,
-      selectedIds: newSelectedIds,
+  removeComponent: (id) => {
+    set(state => ({
+      components: state.components.filter(c => c.id !== id),
+      selectedIds: state.selectedIds.filter(sid => sid !== id)
     }));
   },
-  
+
   /**
-   * Clear the current selection
+   * Change the z-index of a component to bring it to the front.
+   * @param {string} id - The ID of the component to bring to front
+   */
+  bringToFront: (id) => {
+    set(state => {
+      const componentToMove = state.components.find(c => c.id === id);
+      if (!componentToMove) return state;
+
+      const maxZIndex = state.components.reduce((max, c) => Math.max(max, c.position?.z || 0), 0);
+      const updatedComponent = { ...componentToMove, position: { ...componentToMove.position, z: maxZIndex + 1 } };
+
+      const otherComponents = state.components.filter(c => c.id !== id);
+      const newComponents = [...otherComponents, updatedComponent];
+
+      return { components: newComponents };
+    });
+  },
+
+  /**
+   * Change the z-index of a component to send it to the back.
+   * @param {string} id - The ID of the component to send to back
+   */
+  sendToBack: (id) => {
+    set(state => {
+      const componentToMove = state.components.find(c => c.id === id);
+      if (!componentToMove) return state;
+
+      const minZIndex = state.components.reduce((min, c) => Math.min(min, c.position?.z || 0), 0);
+      const updatedComponent = { ...componentToMove, position: { ...componentToMove.position, z: minZIndex - 1 } };
+
+      const otherComponents = state.components.filter(c => c.id !== id);
+      const newComponents = [updatedComponent, ...otherComponents];
+
+      return { components: newComponents };
+    });
+  },
+
+  /**
+   * Select components by IDs.
+   * @param {Array} ids - The IDs of the components to select
+   */
+  selectComponents: (ids) => {
+    set({ selectedIds: ids });
+  },
+
+  /**
+   * Clear the current selection.
    */
   clearSelection: () => {
-    set((state) => ({
-      ...state,
-      selectedIds: [],
-    }));
+    set({ selectedIds: [] });
   },
-  
+
   /**
-   * Update the canvas size
+   * Update the canvas size.
    * @param {Object} size - The new canvas size
    */
   updateCanvasSize: (size) => {
-    get().updateState({ canvasSize: size });
+    set({ canvasSize: size });
   },
 }));
 

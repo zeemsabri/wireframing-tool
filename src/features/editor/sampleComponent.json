@@ -1,5 +1,5 @@
 {
-  "prompt": "This is a sample component structure. Provide this to an AI to generate a new component. The 'type' must be a unique PascalCase identifier. The 'render' function in the original componentDefinitions.js is not needed here; the backend does not use it. The 'definition' object contains the default properties for a new instance of this component on the canvas.",
+  "prompt": "This is a sample component structure for dynamic rendering. When generating a new component, ensure the 'type' is a unique PascalCase identifier. The 'render' function is NOT needed; the backend and frontend use the 'renderSchema' within the 'definition' object for dynamic rendering. The 'definition' object contains default properties for new instances of this component on the canvas. The 'icon' object defines the component's SVG icon for the palette.\n\n*** IMPORTANT 'renderSchema' GUIDELINES FOR AI GENERATION: ***\n\n1.  **Structure**: 'renderSchema' defines the component's visual structure using basic HTML tags. It's a tree-like structure.\n2.  **'tag'**: Use standard HTML tags (e.g., 'div', 'p', 'h1', 'button', 'img', 'input', 'span', 'ul', 'li', 'a'). Case-insensitivity is handled by the renderer.\n3.  **'props'**: An object for HTML attributes and Tailwind CSS classes. Use 'className' for Tailwind. Example: {\"className\": \"bg-blue-500 text-white p-2\"}.\n4.  **Content ('contentKey' or 'text')**:\n    * **'contentKey'**: Use this to pull dynamic text content from the component's 'content' object. The value of 'contentKey' should be a string matching a key in the 'content' object (e.g., \"title\", \"description\"). Example: {\"tag\": \"p\", \"contentKey\": \"myText\"}.\n    * **'text'**: Use this for static text directly within the schema. Example: {\"tag\": \"span\", \"text\": \"Static Label\"}.\n    * **DO NOT use both 'contentKey' and 'text' in the same schema node.** 'contentKey' takes precedence if both are present.\n5.  **Children ('children')**: An array of nested 'renderSchema' objects. This allows for complex layouts.\n6.  **VOID ELEMENTS RULE (CRITICAL)**: HTML void elements (e.g., 'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr') **CANNOT have 'children' or 'contentKey'/'text' properties in their schema definition.** They are self-closing. If you include 'children' or content for a void element, the app WILL CRASH. For 'img' and 'input', specify 'src', 'alt', 'placeholder', 'type' directly in 'props'.\n\nExample 'renderSchema' for a simple card:\n\"renderSchema\": {\n  \"tag\": \"div\",\n  \"props\": {\"className\": \"bg-white p-4 rounded shadow\"},\n  \"children\": [\n    {\"tag\": \"h3\", \"props\": {\"className\": \"font-bold\"}, \"contentKey\": \"cardTitle\"},\n    {\"tag\": \"p\", \"contentKey\": \"cardText\"},\n    {\"tag\": \"button\", \"props\": {\"className\": \"bg-blue-500 text-white\"}, \"text\": \"Click Me\"}\n  ]\n}",
   "type": "NewComponentType",
   "name": "My New Component",
   "category": "Custom",
@@ -9,7 +9,38 @@
       "height": 150
     },
     "content": {
-      "labelText": "New Label"
+      "labelText": "New Label",
+      "imageUrl": "https://placehold.co/100x100"
+    },
+    "renderSchema": {
+      "tag": "div",
+      "props": {
+        "className": "w-full h-full flex flex-col items-center justify-center p-4 bg-purple-100 border border-purple-400 text-purple-800 text-sm rounded-md space-y-2"
+      },
+      "children": [
+        {
+          "tag": "img",
+          "props": {
+            "src": "https://placehold.co/100x100/e0e0e0/333333?text=Icon",
+            "alt": "Component Icon",
+            "className": "w-16 h-16 rounded-full object-cover"
+          }
+        },
+        {
+          "tag": "span",
+          "props": {
+            "className": "font-bold text-base"
+          },
+          "contentKey": "labelText"
+        },
+        {
+          "tag": "p",
+          "props": {
+            "className": "text-xs text-gray-500"
+          },
+          "text": "This is a dynamically rendered component."
+        }
+      ]
     }
   },
   "icon": {
@@ -17,3 +48,5 @@
     "svg_content": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"></path></svg>"
   }
 }
+
+

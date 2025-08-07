@@ -1,0 +1,272 @@
+This document serves as a comprehensive guide for generating new component definitions for a dynamic wireframing tool. Follow these instructions meticulously to ensure the generated component is valid for both backend storage and frontend rendering, and is fully editable in the properties panel.
+
+---
+
+### Part 1: Component JSON Structure & Top-Level Fields
+
+The component definition must be a single JSON object with the following top-level keys. This entire guide (the 'prompt' itself) must **NOT** be included in the final JSON you output.
+
+1.  **`type` (String, PascalCase, Unique)**:
+    * A unique identifier for the component (e.g., `Button`, `HeroSection`, `GallerySectionComponent`).
+    * Must be in PascalCase (e.g., `MyCustomComponent`).
+    * **Example**: `"type": "ContactForm"`
+
+2.  **`name` (String)**:
+    * A human-readable name for the component, displayed in the component palette.
+    * **Example**: `"name": "Contact Form"`
+
+3.  **`category` (String)**:
+    * The category under which the component will be grouped in the palette.
+    * **Allowed Values**: "Layout", "Typography", "Forms", "Content", "Media", "Custom", or any other relevant, concise category.
+    * **Example**: `"category": "Forms"`
+
+4.  **`definition` (Object)**:
+    * Contains the default properties for a new instance of this component on the canvas.
+    * Must include `size`, `content`, and `renderSchema`.
+
+    * **`definition.size` (Object)**:
+        * Defines the default `width` and `height` of the component on the canvas.
+        * Must have numeric `width` and `height` properties.
+        * **Example**: `"size": {"width": 300, "height": 200}`
+
+    * **`definition.content` (Object)**:
+        * Holds the **dynamic, editable data** that the component will display.
+        * **All properties intended for user editing in the right-hand sidebar MUST be defined here.**
+        * Every `contentKey` referenced in `renderSchema` MUST have a corresponding key in this object, even if its default value is an empty string, null, or an empty array.
+        * **For simple text/number inputs**: Define as string or number. Example: `"headingText": "Welcome"`.
+        * **For complex data (e.g., lists of items, nested objects)**: Define as an array or object. The frontend's properties panel will display these as an editable JSON string.
+            * **Example (Gallery Items)**: `"galleryItems": [{"imageUrl": "url1", "caption": "Cap1"}, {"imageUrl": "url2", "caption": "Cap2"}]`
+            * The user will edit this array as a JSON string.
+        * **Example**: `"content": {"title": "My Title", "description": "Some text.", "items": ["Item 1", "Item 2"]}`
+
+    * **`definition.renderSchema` (Object - CRITICAL for Frontend Rendering)**:
+        * Defines the component's static visual structure using basic HTML tags and Tailwind CSS. It's a tree-like structure that the frontend's `DynamicComponentRenderer` interprets.
+        * Each node in the `renderSchema` tree represents an HTML element and must have a `tag` property. It can optionally have `props`, `contentKey` / `text`, and `children`.
+
+        * **`tag` (String)**: Standard HTML5 semantic tags (e.g., `div`, `p`, `h1` through `h6`, `span`, `button`, `a`, `ul`, `ol`, `li`, `img`, `input`, `textarea`, `select`, `table`, `thead`, `tbody`, `tr`, `th`, `td`). Tags are case-insensitive on the frontend.
+            * **Example**: `"tag": "div"`
+
+        * **`props` (Object, Optional)**:
+            * An object containing standard HTML attributes and Tailwind CSS classes.
+            * **Tailwind Classes**: Always use `className` for Tailwind CSS. Example: `"props": {"className": "bg-blue-500 text-white p-2 rounded-md"}`.
+            * **HTML Attributes**: Include relevant attributes like `type` for inputs, `src` and `alt` for images, `href` for links, `placeholder` for form fields, etc. Example: `"props": {"type": "text", "placeholder": "Your name"}`.
+            * **Width/Height**: Do NOT specify fixed pixel widths or heights (e.g., `w-100px`) in `props.className`. The component's overall size is controlled by `definition.size`. Use `w-full` and `h-full` within the `renderSchema` to make elements fill their parent container, ensuring responsiveness within the component's defined `size`.
+
+        * **Content Injection (`contentKey` or `text` - mutually exclusive)**:
+            * **`contentKey` (String)**: Use this to dynamically pull text content from the component's `definition.content` object. The value of `contentKey` must be a string that exactly matches a key in the `content` object. The renderer will substitute this with the corresponding data.
+                * **Example**: If `content` is `{"productName": "Awesome Widget"}`, then `renderSchema` node would be `{"tag": "h3", "contentKey": "productName"}`.
+            * **`text` (String)**: Use this for static text that is hardcoded directly into the template.
+                * **Example**: `{"tag": "span", "text": "Required Field"}`.
+            * **Constraint**: **DO NOT use both `contentKey` and `text` in the same schema node.** If both are present, `contentKey` takes precedence. If neither is present, the element will have no direct text content.
+
+        * **`children` (Array of `renderSchema` objects, Optional)**:
+            * An array of nested `renderSchema` objects. This allows you to build complex, hierarchical layouts (e.g., a `div` containing `h2`, `p`, and `button` elements).
+
+        * **VOID ELEMENTS RULE (CRITICAL - AVOID CRASHES!)**:
+            * HTML void elements are self-closing and **CANNOT have `children` or `contentKey`/`text` properties in their schema definition.** If you include these for a void element, the app WILL CRASH.
+            * **List of Void Elements**: `area`, `base`, `br`, `col`, `embed`, `hr`, `img`, `input`, `link`, `meta`, `param`, `source`, `track`, `wbr`.
+            * **Correct Usage Example for 'img'**: Instead of `{"tag": "img", "children": [...]}` or `{"tag": "img", "contentKey": "..."}`, use `{"tag": "img", "props": {"src": "your_image_url", "alt": "description"}}`.
+            * **Correct Usage Example for 'input'**: `{"tag": "input", "props": {"type": "text", "placeholder": "Enter value"}}`.
+
+        * **HANDLING DYNAMIC LISTS/ARRAYS (e.g., Galleries, Lists of Items) - CRITICAL for Iteration:**
+            * For components where `definition.content` contains an array of items (e.g., `\"galleryItems\": [...]`, `\"listItems\": [...]`), the `renderSchema` needs special structure.
+            * The `renderSchema` should define the **overall container** for the list (e.g., a `div` with grid classes for a gallery, or a `ul` for a list). This container should have a prop `\"data-item-template-container\": true`.
+            * Inside this container, you **MUST include a single child node that serves as the template for each item in the list.** This template node must have a `props` object containing `\"data-item-template\": true`.
+            * The frontend's `Canvas.jsx` will find this template, iterate over the `content` array, and dynamically render multiple instances of this template.
+            * **DO NOT include multiple example items or attempt to define iteration logic directly within `renderSchema`.** The `renderSchema` only defines the *template* for one item, and the overall structure.
+            * **Example `renderSchema` for a Gallery (Note `data-item-template-container` and `data-item-template`):**
+                ```json
+                {
+                  "tag": "div",
+                  "props": {"className": "w-full h-full p-6 flex flex-col items-center"},
+                  "children": [
+                    {"tag": "h2", "props": {"className": "text-2xl font-bold mb-6"}, "contentKey": "sectionTitle"},
+                    {
+                      "tag": "div",
+                      "props": {"className": "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 w-full", "data-item-template-container": true},
+                      "children": [
+                        {
+                          "tag": "div",
+                          "props": {"className": "bg-white rounded-lg shadow-md overflow-hidden flex flex-col", "data-item-template": true},
+                          "children": [
+                            {"tag": "img", "props": {"className": "w-full h-32 object-cover", "src": "placeholder.jpg", "alt": "Gallery Item Placeholder"}},
+                            {"tag": "p", "props": {"className": "p-3 text-sm text-gray-700 font-medium"}, "contentKey": "caption"}
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                ```
+
+5.  **`icon` (Object)**:
+    * Defines the SVG icon for the component in the palette.
+    * Must have `name` (string) and `svg_content` (string containing raw SVG markup).
+    * **Example**: `"icon": {"name": "gallery-icon", "svg_content": "<svg>...</svg>"}`
+
+---
+
+### Part 2: Frontend Property Editing (`PropertiesPanel.jsx`)
+
+The `PropertiesPanel.jsx` is designed to automatically generate input fields for all properties defined in the component's `definition.content` object.
+
+* **Simple Properties (Strings, Numbers)**: These will be rendered as standard text inputs or text areas for strings, and number inputs for numbers.
+* **Complex Properties (Objects, Arrays)**: If a property in `definition.content` is an object or an array (e.g., `galleryItems`), it will be rendered as a single, multi-line text area. The user will be expected to edit this as a raw JSON string. The panel includes logic to parse this JSON back into a JavaScript object/array when saved.
+* **Read-Only Properties**: Properties like `position.x`, `position.y`, `size.width`, `size.height` are handled separately by the panel and are read-only for `position`.
+
+Therefore, to make a property editable, simply include it in your component's `definition.content` object with a default value.
+
+---
+
+### Part 3: Frontend Validation Rules (`AddComponentModal.jsx`)
+
+The `AddComponentModal.jsx` performs strict validation on the JSON you provide. The AI should internalize these rules to generate compliant JSON.
+
+```javascript
+// Simplified representation of frontend validation logic in AddComponentModal.jsx
+
+const VOID_ELEMENTS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+
+// Validates a single node within the renderSchema recursively
+const validateRenderSchemaNode = (schemaNode, contentData, path = 'renderSchema') => {
+    if (typeof schemaNode !== 'object' || schemaNode === null) return `${path}: Must be a valid object.`;
+    if (!schemaNode.tag || typeof schemaNode.tag !== 'string') return `${path}.tag: Must be a string representing an HTML tag.`;
+
+    const tagName = schemaNode.tag.toLowerCase();
+    const isVoidElement = VOID_ELEMENTS.has(tagName);
+
+    if (schemaNode.props !== undefined && typeof schemaNode.props !== 'object') return `${path}.props: Must be an object.`;
+
+    const hasContentKey = schemaNode.contentKey !== undefined;
+    const hasText = schemaNode.text !== undefined;
+
+    if (hasContentKey && typeof schemaNode.contentKey !== 'string') return `${path}.contentKey: Must be a string.`;
+    if (hasText && typeof schemaNode.text !== 'string') return `${path}.text: Must be a string.`;
+    if (hasContentKey && hasText) return `${path}: Cannot have both 'contentKey' and 'text'.`;
+    if (hasContentKey && contentData && contentData[schemaNode.contentKey] === undefined) {
+        // This is a strict check: contentKey must exist in contentData
+        return `${path}.contentKey: References a key '${schemaNode.contentKey}' not found in 'content' data.`;
+    }
+
+    if (schemaNode.children !== undefined && !Array.isArray(schemaNode.children)) return `${path}.children: Must be an array.`;
+
+    if (isVoidElement) {
+        if (schemaNode.children !== undefined && schemaNode.children.length > 0) return `${path}: Void element <${tagName}> cannot have children.`;
+        if (hasContentKey || hasText) return `${path}: Void element <${tagName}> cannot have 'contentKey' or 'text'.`;
+    } else {
+        if (schemaNode.children && Array.isArray(schemaNode.children)) {
+            for (let i = 0; i < schemaNode.children.length; i++) {
+                const childError = validateRenderSchemaNode(schemaNode.children[i], contentData, `${path}.children[${i}]`);
+                if (childError) return childError;
+            }
+        }
+    }
+    return null;
+};
+
+// Validates the entire component JSON structure
+const validateComponentJson = (data) => {
+    if (typeof data !== 'object' || data === null) return 'Input must be a valid JSON object.';
+    if (!data.type || typeof data.type !== 'string') return 'Component must have a \"type\" (string).';
+    if (!data.name || typeof data.name !== 'string') return 'Component must have a \"name\" (string).';
+    if (typeof data.category !== 'string') return 'Component must have a \"category\" (string).';
+    if (typeof data.definition !== 'object' || data.definition === null) return 'Component must have a \"definition\" object.';
+    if (typeof data.definition.size !== 'object' || data.definition.size === null) return 'Definition must have a \"size\" object.';
+    if (typeof data.definition.size.width !== 'number') return 'Definition.size must have a numeric \"width\".';
+    if (typeof data.definition.size.height !== 'number') return 'Definition.size must have a numeric \"height\".';
+    if (typeof data.definition.content !== 'object' || data.definition.content === null) return 'Definition must have a \"content\" object.';
+
+    // Validate renderSchema if present
+    if (data.definition.renderSchema !== undefined) {
+        const schemaError = validateRenderSchemaNode(data.definition.renderSchema, data.definition.content);
+        if (schemaError) return `Invalid renderSchema: ${schemaError}`;
+    } else {
+        // Optionally, you could enforce renderSchema presence if all components are expected to use it
+        // return 'Definition must contain a "renderSchema" object.';
+    }
+
+    if (typeof data.icon !== 'object' || data.icon === null) return 'Component must have an \"icon\" object.';
+    if (!data.icon.name || typeof data.icon.name !== 'string') return 'Icon must have a \"name\" (string).';
+    if (!data.icon.svg_content || typeof data.icon.svg_content !== 'string') return 'Icon must have \"svg_content\" (string).';
+    return null;
+};
+Part 4: Example Component (GallerySectionComponent - Updated for Dynamic List & Properties Panel)Here's an example of a GallerySectionComponent that adheres to all the rules, including the data-item-template-container and data-item-template markers, and has its editable content defined for the properties panel.{
+  "type": "GallerySectionComponent",
+  "name": "Image Gallery Section",
+  "category": "Media",
+  "definition": {
+    "size": {
+      "width": 600,
+      "height": 400
+    },
+    "content": {
+      "sectionTitle": "Our Latest Creations",
+      "galleryItems": [
+        {
+          "imageUrl": "[https://placehold.co/300x200/cccccc/333333?text=Image+1](https://placehold.co/300x200/cccccc/333333?text=Image+1)",
+          "caption": "Beautiful Landscape"
+        },
+        {
+          "imageUrl": "[https://placehold.co/300x200/dddddd/444444?text=Image+2](https://placehold.co/300x200/dddddd/444444?text=Image+2)",
+          "caption": "Urban Exploration"
+        },
+        {
+          "imageUrl": "[https://placehold.co/300x200/eeeeee/555555?text=Image+3](https://placehold.co/300x200/eeeeee/555555?text=Image+3)",
+          "caption": "Abstract Art"
+        }
+      ]
+    },
+    "renderSchema": {
+      "tag": "div",
+      "props": {
+        "className": "w-full h-full p-6 bg-gray-50 rounded-lg shadow-inner flex flex-col items-center overflow-auto"
+      },
+      "children": [
+        {
+          "tag": "h2",
+          "props": {
+            "className": "text-2xl font-bold text-gray-800 mb-6"
+          },
+          "contentKey": "sectionTitle"
+        },
+        {
+          "tag": "div",
+          "props": {
+            "className": "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 w-full",
+            "data-item-template-container": true
+          },
+          "children": [
+            {
+              "tag": "div",
+              "props": {
+                "className": "bg-white rounded-lg shadow-md overflow-hidden flex flex-col",
+                "data-item-template": true
+              },
+              "children": [
+                {
+                  "tag": "img",
+                  "props": {
+                    "src": "[https://placehold.co/300x200/cccccc/333333?text=Placeholder](https://placehold.co/300x200/cccccc/333333?text=Placeholder)",
+                    "alt": "Gallery Image Placeholder",
+                    "className": "w-full h-32 object-cover"
+                  }
+                },
+                {
+                  "tag": "p",
+                  "props": {
+                    "className": "p-3 text-sm text-gray-700 font-medium"
+                  },
+                  "contentKey": "caption"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "icon": {
+    "name": "gallery-icon",
+    "svg_content": "<svg xmlns=\"[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" ry=\"2\"></rect><circle cx=\"8.5\" cy=\"8.5\" r=\"1.5\"></circle><polyline points=\"21 15 16 10 5 21\"></polyline></svg>"
+  }
+}
