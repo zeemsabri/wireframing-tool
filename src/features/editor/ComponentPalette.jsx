@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { COMPONENT_DEFS } from './componentDefinitions';
+// Corrected import path for the renamed file
+import { COMPONENT_DEFS } from './componentDefinitions.jsx';
 import { PlusCircleIcon } from '@heroicons/react/24/outline';
 
 const ComponentPalette = ({ onAddComponent }) => {
@@ -33,17 +34,16 @@ const ComponentPalette = ({ onAddComponent }) => {
                 {category}
               </h3>
               <div className="grid grid-cols-2 gap-2">
-                {components.map(({ type, name, icon }) => (
+                {components.map(({ type, name, icon: IconComponent }) => (
                     <button
                         key={type}
                         onClick={() => onAddComponent(type)}
                         className="flex flex-col items-center justify-center p-2 rounded-lg text-slate-600 hover:bg-slate-200 hover:text-slate-800 transition-colors duration-150 text-center"
                         title={`Add ${name}`}
                     >
-                      <div
-                          className="w-8 h-8 flex items-center justify-center"
-                          dangerouslySetInnerHTML={{ __html: icon }}
-                      />
+                      <div className="w-8 h-8 flex items-center justify-center">
+                        <IconComponent className="w-6 h-6" />
+                      </div>
                       <span className="text-xs mt-1">{name}</span>
                     </button>
                 ))}

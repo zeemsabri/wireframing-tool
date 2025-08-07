@@ -57,6 +57,7 @@ export const getVersionData = async (projectId, wireframeId, versionId = 'latest
     const response = await api.get(`/projects/${projectId}/wireframes/${wireframeId}`, {
       params: { version: versionId }
     });
+    return [];
     return response.data;
   } catch (error) {
     console.error('Error fetching version data:', error.response?.data || error.message);

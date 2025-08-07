@@ -1,5 +1,8 @@
+// src/features/editor/VersionsSidebar.jsx
+
 import React, { useState, useEffect } from 'react';
 import { getWireframeVersions, updateVersionName } from '../../api/editorApi';
+import { ICONS } from './icons'; // Updated import path
 
 /**
  * Sidebar component for managing wireframe versions

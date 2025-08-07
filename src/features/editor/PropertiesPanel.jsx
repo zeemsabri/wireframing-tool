@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import useWireframeStore from '../../store/useWireframeStore';
-import { COMPONENT_DEFS } from './componentDefinitions';
+// Corrected import path for the renamed file
+import { COMPONENT_DEFS } from './componentDefinitions.jsx';
 
 const PropertyInput = ({ label, value, onChange, readOnly = false }) => {
     const isNumber = typeof value === 'number' && !readOnly;

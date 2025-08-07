@@ -1,7 +1,7 @@
 import React, { useRef, useCallback, useState, useEffect } from 'react';
 import WireframeComponent from './WireframeComponent';
 import useWireframeStore from '../../store/useWireframeStore';
-import { COMPONENT_DEFS } from './componentDefinitions';
+import { COMPONENT_DEFS } from './componentDefinitions.jsx';
 
 const Canvas = () => {
     const canvasRef = useRef(null);
@@ -149,7 +149,7 @@ const Canvas = () => {
         <div
             ref={canvasRef}
             className="relative grid-background canvas-container"
-            style={{ width: canvasSize.width, height: canvasSize.height }}
+            style={{ width: canvasSize.width, height: canvasSize.height, zIndex: 1 }} // Added a base z-index to ensure components are on top of it
             onMouseDown={handleCanvasMouseDown}
             tabIndex={0}
         >
@@ -167,7 +167,7 @@ const Canvas = () => {
                         onBringToFront={() => bringToFront(component.id)}
                         onSendToBack={() => sendToBack(component.id)}
                     >
-                        {componentDef.render(component)}
+                        {React.createElement(componentDef.component, component)}
                     </WireframeComponent>
                 );
             })}

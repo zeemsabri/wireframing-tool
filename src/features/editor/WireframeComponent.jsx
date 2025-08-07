@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ICONS } from './componentDefinitions';
+import { ICONS } from './icons'; // Updated import path
 
 const DropdownMenu = ({ id, onSendToBack, onBringToFront, onDelete }) => {
     const [isOpen, setIsOpen] = useState(false);
@@ -21,7 +21,7 @@ const DropdownMenu = ({ id, onSendToBack, onBringToFront, onDelete }) => {
                 </svg>
             </button>
             {isOpen && (
-                <div className="absolute top-0 right-0 z-50 -translate-y-full -translate-x-full mt-7 mr-2 w-40 bg-white rounded-md shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
+                <div className="absolute top-full right-0 z-50 mt-2 mr-2 w-40 bg-white rounded-md shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
                     <div className="py-1">
                         <button onClick={(e) => handleAction(onBringToFront, e)} className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                             <div dangerouslySetInnerHTML={{ __html: ICONS.sendToFront }} className="mr-2" />
