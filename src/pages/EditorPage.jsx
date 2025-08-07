@@ -31,7 +31,6 @@ const EditorPage = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [wireframeInfo, setWireframeInfo] = useState(null);
   const [currentVersionId, setCurrentVersionId] = useState(null);
-  const [currentVersionNumber, setCurrentVersionNumber] = useState(null); // Added state for version number
   const [isEditingName, setIsEditingName] = useState(false);
   const [wireframeName, setWireframeName] = useState('');
   const [versionRefreshTrigger, setVersionRefreshTrigger] = useState(0);
@@ -41,51 +40,56 @@ const EditorPage = () => {
   const addComponent = useWireframeStore(state => state.addComponent);
   const components = useWireframeStore(state => state.components);
   const canvasSize = useWireframeStore(state => state.canvasSize);
+  const clearState = useWireframeStore(state => state.clearState);
 
-  // Load initial data from API or set a default state for new wireframes
-  useEffect(() => {
-    const fetchVersion = async () => {
-      // If there is no wireframeId, this is a new wireframe, so set a default state
-      if (!wireframeId) {
-        setIsLoading(false);
+  // Function to load wireframe data from API
+  const loadWireframeData = useCallback(async (versionIdToLoad = null) => {
+    if (!wireframeId) {
+      setIsLoading(false);
+      clearState();
+      loadInitialData({
+        components: [],
+        canvasSize: { width: 1280, height: 720 },
+      });
+      setWireframeName('Untitled Wireframe');
+      setWireframeInfo(null);
+      setCurrentVersionId(null);
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      setError(null);
+      const data = await getVersionData(projectId, wireframeId, versionIdToLoad);
+
+      // The API is now returning a single 'version' object instead of an array
+      if (data.wireframe && data.version) {
+        const loadedComponents = data.version.data?.components || [];
+        const loadedCanvasSize = data.version.data?.canvasSize || { width: 1280, height: 720 };
+
         loadInitialData({
-          components: [],
-          canvasSize: { width: 1280, height: 720 },
+          components: loadedComponents,
+          canvasSize: loadedCanvasSize
         });
-        setWireframeName('Untitled Wireframe');
-        return;
-      }
-
-      // If a wireframeId exists, fetch data from the API
-      try {
-        setIsLoading(true);
-        const data = await getVersionData(projectId, wireframeId); // API now returns a list of versions
-
-        // Check if both wireframe and versions data exist in the response
-        if (data.wireframe && data.versions && data.versions.length > 0) {
-          const latestVersion = data.versions[0];
-
-          const loadedComponents = latestVersion.data?.components || [];
-          const loadedCanvasSize = latestVersion.data?.canvasSize || { width: 1280, height: 720 };
-
-          loadInitialData({
-            components: loadedComponents,
-            canvasSize: loadedCanvasSize
-          });
-          setWireframeInfo(data.wireframe);
-          setWireframeName(data.wireframe.name);
-          setCurrentVersionId(latestVersion.id);
-          setCurrentVersionNumber(latestVersion.version_number); // Set the version number
-        }
-      } catch (err) {
-        console.error('Error fetching wireframe data:', err);
+        setWireframeInfo(data.wireframe);
+        setWireframeName(data.wireframe.name);
+        setCurrentVersionId(data.version.id);
+      } else {
         setError('Failed to load wireframe data.');
-      } finally {
-        setIsLoading(false);
       }
-    };
-    fetchVersion();
-  }, [loadInitialData, projectId, wireframeId]);
+    } catch (err) {
+      console.error('Error fetching wireframe data:', err);
+      setError('Failed to load wireframe data.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [loadInitialData, projectId, wireframeId, clearState]);
+
+  // Load wireframe data on mount and when version is selected
+  useEffect(() => {
+    loadWireframeData(currentVersionId);
+  }, [loadWireframeData, projectId, wireframeId, currentVersionId]);
+
 
   const handleAddComponent = useCallback((type) => {
     const def = COMPONENT_DEFS[type];
@@ -112,7 +116,7 @@ const EditorPage = () => {
       setIsSaving(true);
       if (wireframeId) {
         // Existing wireframe, save draft
-        await saveDraft(projectId, wireframeId, { components, canvasSize }, wireframeName, currentVersionNumber);
+        await saveDraft(projectId, wireframeId, { components, canvasSize }, wireframeName, currentVersionId);
       } else {
         // New wireframe, create the first version
         const newWireframeData = await createWireframeAndVersion(projectId, { components, canvasSize }, wireframeName);
@@ -121,7 +125,6 @@ const EditorPage = () => {
           // Set new state based on API response
           setWireframeInfo(newWireframeData.wireframe);
           setCurrentVersionId(newWireframeData.version.id);
-          setCurrentVersionNumber(newWireframeData.version.version_number);
           setWireframeName(newWireframeData.wireframe.name);
         }
       }
@@ -134,10 +137,10 @@ const EditorPage = () => {
   };
 
   const handlePublish = async () => {
-    if (!wireframeId || !currentVersionNumber) return;
+    if (!wireframeId) return;
     try {
       setIsSaving(true);
-      await publishVersion(projectId, wireframeId, { components, canvasSize }, wireframeName, currentVersionNumber);
+      await publishVersion(projectId, wireframeId, { components, canvasSize }, wireframeName, currentVersionId);
     } catch (error) {
       console.error('Error publishing version:', error);
     } finally {
@@ -147,10 +150,10 @@ const EditorPage = () => {
   };
 
   const handleNewVersion = async () => {
-    if (!wireframeId || !currentVersionNumber) return;
+    if (!wireframeId) return;
     try {
       setIsSaving(true);
-      await createNewVersion(projectId, wireframeId, { components, canvasSize }, wireframeName, currentVersionNumber);
+      await createNewVersion(projectId, wireframeId, { components, canvasSize }, wireframeName, currentVersionId);
     } catch (error) {
       console.error('Error creating new version:', error);
     } finally {
@@ -159,9 +162,8 @@ const EditorPage = () => {
     }
   };
 
-  const handleVersionSelect = (id, versionNumber) => {
+  const handleVersionSelect = (id) => {
     setCurrentVersionId(id);
-    setCurrentVersionNumber(versionNumber);
   };
 
   const handleBackToDashboard = useCallback(() => navigate('/'), [navigate]);
@@ -206,7 +208,7 @@ const EditorPage = () => {
               onStartEditingName={handleStartEditingName}
               onFinishEditingName={handleFinishEditingName}
               onBackToDashboard={handleBackToDashboard}
-              hasWireframeId={!!wireframeId} // Pass prop to disable buttons
+              hasWireframeId={!!wireframeId}
           />
           <div className="flex flex-grow min-h-0">
             <aside className={`relative bg-white border-r border-slate-200 flex-shrink-0 transition-all duration-300 ease-in-out ${isLeftSidebarCollapsed ? 'w-14' : 'w-60'}`}>

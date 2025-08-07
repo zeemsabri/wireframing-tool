@@ -17,6 +17,7 @@ import { ICONS } from './icons'; // Updated import path
  * @param {Function} props.onNameChange - Callback for name changes
  * @param {Function} props.onStartEditingName - Callback to start editing name
  * @param {Function} props.onFinishEditingName - Callback to finish editing name
+ * @param {boolean} props.hasWireframeId - Whether the current wireframe has been saved (has an ID)
  */
 const TopBar = ({
                     onSaveDraft,
@@ -29,7 +30,8 @@ const TopBar = ({
                     isEditingName = false,
                     onNameChange,
                     onStartEditingName,
-                    onFinishEditingName
+                    onFinishEditingName,
+                    hasWireframeId
                 }) => {
     // Get state and actions from the store, with safe fallbacks
     const canUndo = useWireframeStore(state => state.historyIndex > 0);
@@ -133,7 +135,7 @@ const TopBar = ({
 
                 <button
                     onClick={onPublish}
-                    disabled={isSaving}
+                    disabled={isSaving || !hasWireframeId}
                     className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-white bg-blue-600 border border-blue-600 rounded-md shadow-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     Publish
@@ -141,7 +143,7 @@ const TopBar = ({
 
                 <button
                     onClick={onNewVersion}
-                    disabled={isSaving}
+                    disabled={isSaving || !hasWireframeId}
                     className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     New Version

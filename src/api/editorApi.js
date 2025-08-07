@@ -57,7 +57,6 @@ export const getVersionData = async (projectId, wireframeId, versionId = 'latest
     const response = await api.get(`/projects/${projectId}/wireframes/${wireframeId}`, {
       params: { version: versionId }
     });
-    return [];
     return response.data;
   } catch (error) {
     console.error('Error fetching version data:', error.response?.data || error.message);
@@ -158,6 +157,26 @@ export const createNewVersion = async (projectId, wireframeId, data, name, versi
 
   } catch (error) {
     console.error('Error creating new version:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
+
+export const createWireframeAndVersion = async (projectId, data, name) => {
+  if (!projectId) {
+    return Promise.reject(new Error("Project ID is required."));
+  }
+  try {
+    const payload = {
+      data: JSON.stringify(data)
+    };
+    if (name) {
+      payload.name = name;
+    }
+
+    return await api.post(`/projects/${projectId}/wireframes`, payload);
+  } catch (error) {
+    console.error('Error creating wireframe and version:', error.response?.data || error.message);
     throw error;
   }
 };

@@ -9,6 +9,8 @@ const useWireframeStore = create((set, get) => ({
   components: [],
   selectedIds: [],
   canvasSize: { width: 1920, height: 1080 },
+  history: [],
+  historyIndex: -1,
 
   // Actions
 

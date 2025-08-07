@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import { getWireframeVersions, updateVersionName } from '../../api/editorApi';
-import { ICONS } from './icons'; // Updated import path
 
 /**
  * Sidebar component for managing wireframe versions
@@ -22,12 +21,15 @@ const VersionsSidebar = ({ projectId, wireframeId, onVersionSelect, currentVersi
   const [editName, setEditName] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
 
+  // Fetch versions when wireframeId, projectId, or refreshTrigger changes
   useEffect(() => {
     const fetchVersions = async () => {
       if (!wireframeId || !projectId) return;
+
       try {
         setIsLoading(true);
         setError(null);
+
         const response = await getWireframeVersions(projectId, wireframeId);
         setVersions(response.versions);
       } catch (err) {
@@ -37,11 +39,14 @@ const VersionsSidebar = ({ projectId, wireframeId, onVersionSelect, currentVersi
         setIsLoading(false);
       }
     };
+
     fetchVersions();
   }, [wireframeId, projectId, refreshTrigger]);
 
+  // Format date for display
   const formatDate = (dateString) => {
     if (!dateString) return '';
+
     const date = new Date(dateString);
     return new Intl.DateTimeFormat('en-US', {
       month: 'short',
@@ -52,29 +57,38 @@ const VersionsSidebar = ({ projectId, wireframeId, onVersionSelect, currentVersi
     }).format(date);
   };
 
+  // Start editing a version name
   const handleEditClick = (version, e) => {
-    e.stopPropagation();
+    e.stopPropagation(); // Prevent version selection when clicking edit
     setEditingVersionId(version.id);
     setEditName(version.name || (version.status === 'draft' ? 'Draft' : `Version ${version.version_number}`));
   };
 
+  // Cancel editing
   const handleCancelEdit = (e) => {
-    e.stopPropagation();
+    e.stopPropagation(); // Prevent version selection when clicking cancel
     setEditingVersionId(null);
     setEditName('');
   };
 
+  // Save the edited name
   const handleSaveEdit = async (version, e) => {
-    e.stopPropagation();
+    e.stopPropagation(); // Prevent version selection when clicking save
+
     if (!editName.trim()) {
-      return;
+      return; // Don't save empty names
     }
+
     try {
       setIsUpdating(true);
       await updateVersionName(projectId, wireframeId, version.id, editName);
+
+      // Update the version in the local state
       setVersions(versions.map(v =>
           v.id === version.id ? { ...v, name: editName } : v
       ));
+
+      // Exit edit mode
       setEditingVersionId(null);
       setEditName('');
     } catch (err) {
@@ -112,6 +126,7 @@ const VersionsSidebar = ({ projectId, wireframeId, onVersionSelect, currentVersi
   return (
       <div className="p-4">
         <h3 className="text-sm font-semibold text-slate-500 mb-3 px-2">Versions</h3>
+
         <div className="space-y-2">
           {versions.map(version => (
               <div
@@ -123,6 +138,7 @@ const VersionsSidebar = ({ projectId, wireframeId, onVersionSelect, currentVersi
                   }`}
               >
                 {editingVersionId === version.id ? (
+                    // Edit mode
                     <div onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-between mb-2">
                         <input
@@ -151,6 +167,7 @@ const VersionsSidebar = ({ projectId, wireframeId, onVersionSelect, currentVersi
                       </div>
                     </div>
                 ) : (
+                    // View mode
                     <div onClick={() => onVersionSelect(version.id)}>
                       <div className="flex items-center justify-between">
                         <div className="font-medium flex items-center">
