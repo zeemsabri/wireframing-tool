@@ -113,8 +113,11 @@ const EditorPage = () => {
       content: def.default.content
     };
     addComponent(newComponent);
-    // Trigger autosave after adding a component
-    handleAutosave();
+    // TODO: Re-enable and fix autosave functionality.
+    // The current autosave implementation is flawed. It should not be
+    // triggered directly by handleAddComponent. Instead, a more robust
+    // approach is needed to debounce user input and changes in the store.
+    // handleAutosave();
   }, [addComponent, components]);
 
   const handleSaveDraft = async () => {
@@ -197,7 +200,8 @@ const EditorPage = () => {
     }
   }, [projectId, wireframeId, wireframeInfo, wireframeName]);
 
-  // Handle autosave
+  // TODO: Re-enable and fix autosave functionality.
+  // This function is still needed, but its usage is commented out below.
   const handleAutosave = useCallback(() => {
     if (autosaveTimerRef.current) {
       clearTimeout(autosaveTimerRef.current);
@@ -209,20 +213,24 @@ const EditorPage = () => {
 
   // Use a subscribe to the store's state changes
   useEffect(() => {
-    const unsubscribe = useWireframeStore.subscribe(
-        (state, prevState) => {
-          // Check for changes in components or canvasSize to trigger autosave
-          const componentsChanged = JSON.stringify(state.components) !== JSON.stringify(prevState.components);
-          const canvasSizeChanged = JSON.stringify(state.canvasSize) !== JSON.stringify(prevState.canvasSize);
+    // TODO: Re-enable and fix autosave functionality.
+    // The current autosave logic is flawed because it triggers a save on every
+    // state change, which can lead to excessive API calls. It should be
+    // debounced and triggered by a more specific action, like a user finishing
+    // a drag or a series of text inputs.
+    // const unsubscribe = useWireframeStore.subscribe(
+    //     (state, prevState) => {
+    //         const componentsChanged = JSON.stringify(state.components) !== JSON.stringify(prevState.components);
+    //         const canvasSizeChanged = JSON.stringify(state.canvasSize) !== JSON.stringify(prevState.canvasSize);
+    //
+    //         if ((componentsChanged || canvasSizeChanged) && !state.isSaving) {
+    //             handleAutosave();
+    //         }
+    //     }
+    // );
 
-          if ((componentsChanged || canvasSizeChanged) && !state.isSaving) {
-            handleAutosave();
-          }
-        }
-    );
-
-    return () => unsubscribe();
-  }, [handleAutosave]);
+    // return () => unsubscribe();
+  }, []);
 
 
   if (isLoading) {
