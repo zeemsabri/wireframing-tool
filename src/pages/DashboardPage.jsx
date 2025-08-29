@@ -203,15 +203,6 @@ const DashboardPage = () => {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
             <h1 className="text-2xl font-bold text-slate-900">Wireframe <span className="text-blue-600">Pro</span></h1>
             <div className="flex items-center gap-4">
-              <button
-                  onClick={() => {
-                    setProjectToCreateWireframe(null);
-                    setIsModalOpen(true);
-                  }}
-                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md shadow-sm hover:bg-blue-700 transition-colors"
-              >
-                <span className="mr-1">+</span> New Project
-              </button>
               {user && (
                   <span className="text-sm text-slate-600 font-medium hidden sm:block">
                 {user.name || user.email}
