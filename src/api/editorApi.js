@@ -36,6 +36,26 @@ export const uploadComponent = async (componentData) => {
 
 // --- Existing Wireframe and Version API functions ---
 
+/**
+ * Updates the name of a wireframe.
+ * @param {string} projectId - The ID of the project.
+ * @param {string} wireframeId - The ID of the wireframe to update.
+ * @param {string} name - The new name for the wireframe.
+ * @returns {Promise<Object>} The API response data.
+ */
+export const updateWireframeName = async (projectId, wireframeId, name) => {
+  if (!projectId || !wireframeId) {
+    return Promise.reject(new Error("Project ID and Wireframe ID are required."));
+  }
+  try {
+    const response = await api.put(`/projects/${projectId}/wireframes/${wireframeId}`, { name });
+    return response.data;
+  } catch (error) {
+    console.error('Error updating wireframe name:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
 export const updateVersionName = async (projectId, wireframeId, versionId, name) => {
   if (!projectId || !wireframeId || wireframeId === 'undefined' || !versionId) {
     return Promise.reject(new Error("Project ID, valid Wireframe ID, and Version ID are required."));

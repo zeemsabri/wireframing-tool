@@ -8,7 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import useWireframeStore from '../store/useWireframeStore';
 
 // API
-import { saveDraft, publishVersion, createNewVersion, getVersionData, createWireframeAndVersion } from '../api/editorApi';
+import { saveDraft, publishVersion, createNewVersion, getVersionData, createWireframeAndVersion, updateWireframeName } from '../api/editorApi';
 
 // Components
 import TopBar from '../features/editor/TopBar.jsx';
@@ -35,12 +35,16 @@ const EditorPage = () => {
   const [wireframeName, setWireframeName] = useState('');
   const [versionRefreshTrigger, setVersionRefreshTrigger] = useState(0);
   const mainContainerRef = useRef(null);
+  const [isSavingName, setIsSavingName] = useState(false); // New state for saving name
+  const [lastSavedTime, setLastSavedTime] = useState(null);
+  const autosaveTimerRef = useRef(null);
 
   const loadInitialData = useWireframeStore(state => state.loadInitialData);
   const addComponent = useWireframeStore(state => state.addComponent);
   const components = useWireframeStore(state => state.components);
   const canvasSize = useWireframeStore(state => state.canvasSize);
   const clearState = useWireframeStore(state => state.clearState);
+  const updateComponent = useWireframeStore(state => state.updateComponent);
 
   // Function to load wireframe data from API
   const loadWireframeData = useCallback(async (versionIdToLoad = null) => {
@@ -109,6 +113,8 @@ const EditorPage = () => {
       content: def.default.content
     };
     addComponent(newComponent);
+    // Trigger autosave after adding a component
+    handleAutosave();
   }, [addComponent, components]);
 
   const handleSaveDraft = async () => {
@@ -117,6 +123,7 @@ const EditorPage = () => {
       if (wireframeId) {
         // Existing wireframe, save draft
         await saveDraft(projectId, wireframeId, { components, canvasSize }, wireframeName, currentVersionId);
+        setLastSavedTime(new Date());
       } else {
         // New wireframe, create the first version
         const newWireframeData = await createWireframeAndVersion(projectId, { components, canvasSize }, wireframeName);
@@ -126,6 +133,7 @@ const EditorPage = () => {
           setWireframeInfo(newWireframeData.wireframe);
           setCurrentVersionId(newWireframeData.version.id);
           setWireframeName(newWireframeData.wireframe.name);
+          setLastSavedTime(new Date());
         }
       }
     } catch (error) {
@@ -174,12 +182,48 @@ const EditorPage = () => {
   const handleBackToDashboard = useCallback(() => navigate('/'), [navigate]);
   const handleStartEditingName = useCallback(() => setIsEditingName(true), []);
   const handleNameChange = useCallback((newName) => setWireframeName(newName), []);
-  const handleFinishEditingName = useCallback(() => {
+  const handleFinishEditingName = useCallback(async () => {
     setIsEditingName(false);
     if (wireframeInfo && wireframeName !== wireframeInfo.name) {
-      setWireframeInfo(prev => ({ ...prev, name: wireframeName }));
+      try {
+        setIsSavingName(true);
+        await updateWireframeName(projectId, wireframeId, wireframeName);
+        setWireframeInfo(prev => ({ ...prev, name: wireframeName }));
+      } catch (error) {
+        console.error('Failed to save wireframe name:', error);
+      } finally {
+        setIsSavingName(false);
+      }
     }
-  }, [wireframeInfo, wireframeName]);
+  }, [projectId, wireframeId, wireframeInfo, wireframeName]);
+
+  // Handle autosave
+  const handleAutosave = useCallback(() => {
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+    }
+    autosaveTimerRef.current = setTimeout(() => {
+      handleSaveDraft();
+    }, 3000);
+  }, [handleSaveDraft]);
+
+  // Use a subscribe to the store's state changes
+  useEffect(() => {
+    const unsubscribe = useWireframeStore.subscribe(
+        (state, prevState) => {
+          // Check for changes in components or canvasSize to trigger autosave
+          const componentsChanged = JSON.stringify(state.components) !== JSON.stringify(prevState.components);
+          const canvasSizeChanged = JSON.stringify(state.canvasSize) !== JSON.stringify(prevState.canvasSize);
+
+          if ((componentsChanged || canvasSizeChanged) && !state.isSaving) {
+            handleAutosave();
+          }
+        }
+    );
+
+    return () => unsubscribe();
+  }, [handleAutosave]);
+
 
   if (isLoading) {
     return (
@@ -214,6 +258,8 @@ const EditorPage = () => {
               onFinishEditingName={handleFinishEditingName}
               onBackToDashboard={handleBackToDashboard}
               hasWireframeId={!!wireframeId}
+              isSavingName={isSavingName} // Pass new state to TopBar
+              lastSavedTime={lastSavedTime}
           />
           <div className="flex flex-grow min-h-0">
             <aside className={`relative bg-white border-r border-slate-200 flex-shrink-0 transition-all duration-300 ease-in-out ${isLeftSidebarCollapsed ? 'w-14' : 'w-60'}`}>
@@ -230,7 +276,7 @@ const EditorPage = () => {
               </div>
             </aside>
             <main ref={mainContainerRef} className="flex-grow bg-slate-100 overflow-auto">
-              <Canvas onRequestOpenRightSidebar={handleRequestOpenRightSidebar} />
+              <Canvas onRequestOpenRightSidebar={handleRequestOpenRightSidebar} updateComponent={updateComponent} />
             </main>
             <aside className={`relative bg-white border-l border-slate-200 flex-shrink-0 transition-all duration-300 ease-in-out ${isRightSidebarCollapsed ? 'w-14' : 'w-72'}`}>
               <button

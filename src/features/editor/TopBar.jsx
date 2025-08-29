@@ -18,6 +18,8 @@ import { ICONS } from './icons'; // Updated import path
  * @param {Function} props.onStartEditingName - Callback to start editing name
  * @param {Function} props.onFinishEditingName - Callback to finish editing name
  * @param {boolean} props.hasWireframeId - Whether the current wireframe has been saved (has an ID)
+ * @param {boolean} props.isSavingName - Whether the wireframe name is being saved
+ * @param {Date} props.lastSavedTime - The timestamp of the last successful save
  */
 const TopBar = ({
                     onSaveDraft,
@@ -31,7 +33,9 @@ const TopBar = ({
                     onNameChange,
                     onStartEditingName,
                     onFinishEditingName,
-                    hasWireframeId
+                    hasWireframeId,
+                    isSavingName = false,
+                    lastSavedTime = null
                 }) => {
     // Get state and actions from the store, with safe fallbacks
     const canUndo = useWireframeStore(state => state.historyIndex > 0);
@@ -40,6 +44,13 @@ const TopBar = ({
     );
     const undo = useWireframeStore(state => state.undo);
     const redo = useWireframeStore(state => state.redo);
+
+    const formatTime = (date) => {
+        if (!date) return '';
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        return `${hours}:${minutes}`;
+    };
 
     return (
         <div className="h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4 shadow-sm flex-shrink-0">
@@ -66,7 +77,16 @@ const TopBar = ({
                             className="text-lg font-bold text-slate-800 border-b border-blue-500 focus:outline-none px-1"
                             autoFocus
                             maxLength={255}
+                            disabled={isSavingName}
                         />
+                        {isSavingName && (
+                            <div className="ml-2 flex items-center">
+                                <svg className="animate-spin h-4 w-4 text-slate-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                            </div>
+                        )}
                     </div>
                 ) : (
                     <div className="flex items-center">
@@ -77,6 +97,7 @@ const TopBar = ({
                             onClick={onStartEditingName}
                             className="ml-2 p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-md"
                             title="Edit Name"
+                            disabled={isSavingName}
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
@@ -95,20 +116,20 @@ const TopBar = ({
 
             {/* Center section - Undo/Redo */}
             {/*<div className="flex items-center gap-2">*/}
-            {/*    <button*/}
-            {/*        disabled={!canUndo}*/}
-            {/*        onClick={undo}*/}
-            {/*        className="px-3 py-1.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"*/}
-            {/*    >*/}
-            {/*        Undo*/}
-            {/*    </button>*/}
-            {/*    <button*/}
-            {/*        disabled={!canRedo}*/}
-            {/*        onClick={redo}*/}
-            {/*        className="px-3 py-1.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"*/}
-            {/*    >*/}
-            {/*        Redo*/}
-            {/*    </button>*/}
+            {/* <button*/}
+            {/* disabled={!canUndo}*/}
+            {/* onClick={undo}*/}
+            {/* className="px-3 py-1.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"*/}
+            {/* >*/}
+            {/* Undo*/}
+            {/* </button>*/}
+            {/* <button*/}
+            {/* disabled={!canRedo}*/}
+            {/* onClick={redo}*/}
+            {/* className="px-3 py-1.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"*/}
+            {/* >*/}
+            {/* Redo*/}
+            {/* </button>*/}
             {/*</div>*/}
 
             {/* Right section - Save/Publish actions */}
@@ -132,7 +153,11 @@ const TopBar = ({
                         </>
                     )}
                 </button>
-
+                {lastSavedTime && !isSaving && (
+                    <span className="text-xs text-slate-500">
+                        Saved at {formatTime(lastSavedTime)}
+                    </span>
+                )}
                 <button
                     onClick={onPublish}
                     disabled={isSaving || !hasWireframeId}
