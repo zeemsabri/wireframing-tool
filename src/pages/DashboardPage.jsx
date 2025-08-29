@@ -4,31 +4,37 @@ import { getProjects, getWireframesForProject, createWireframe } from '../api/pr
 import { logout } from '../api/authApi';
 import { useAuth } from '../components/auth/AuthProvider';
 
+// Refactored constants for cleaner code
+const STATUS_STYLES = {
+  active: 'bg-green-100 text-green-800',
+  on_hold: 'bg-yellow-100 text-yellow-800',
+  completed: 'bg-blue-100 text-blue-800',
+};
+
 const DashboardPage = () => {
-  const [projects, setProjects] = useState([]);
-  const [wireframes, setWireframes] = useState({});
+  const [allProjects, setAllProjects] = useState([]);
+  const [filteredProjects, setFilteredProjects] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [newWireframeName, setNewWireframeName] = useState('');
-  const [activeProjectId, setActiveProjectId] = useState(null);
+  const [projectToCreateWireframe, setProjectToCreateWireframe] = useState(null);
   const [isCreatingWireframe, setIsCreatingWireframe] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [toastMessage, setToastMessage] = useState('');
 
   const navigate = useNavigate();
   const { user, clearUser } = useAuth();
 
-  // Fetch projects on component mount
+  // Fetch all projects on component mount
   useEffect(() => {
     const fetchProjects = async () => {
       try {
         setIsLoading(true);
-        const response = await getProjects();
-        setProjects(response.data);
-
-        // Load wireframes for each project
-        if (response.data.length > 0) {
-          setActiveProjectId(response.data[0].id);
-          await fetchWireframesForProject(response.data[0].id);
-        }
+        const projects = await getProjects();
+        setAllProjects(projects.data);
+        setFilteredProjects(projects.data);
       } catch (err) {
         console.error('Error fetching projects:', err);
         setError('Failed to load projects. Please try again.');
@@ -40,57 +46,51 @@ const DashboardPage = () => {
     fetchProjects();
   }, []);
 
-  // Fetch wireframes for a project
-  const fetchWireframesForProject = async (projectId) => {
-    try {
-      const response = await getWireframesForProject(projectId);
-      setWireframes(prev => ({
-        ...prev,
-        [projectId]: response.data
-      }));
-    } catch (err) {
-      console.error(`Error fetching wireframes for project ${projectId}:`, err);
-      setError(`Failed to load wireframes for project. Please try again.`);
-    }
-  };
+  // Filter projects based on search term and status
+  useEffect(() => {
+    let tempProjects = allProjects;
 
-  // Handle project selection
-  const handleProjectSelect = async (projectId) => {
-    setActiveProjectId(projectId);
-
-    // Load wireframes if not already loaded
-    if (!wireframes[projectId]) {
-      await fetchWireframesForProject(projectId);
+    if (filterStatus !== 'all') {
+      tempProjects = tempProjects.filter(p => p.status === filterStatus);
     }
-  };
+
+    if (searchTerm) {
+      tempProjects = tempProjects.filter(p =>
+          p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          p.wireframes.some(w => w.name.toLowerCase().includes(searchTerm.toLowerCase()))
+      );
+    }
+    setFilteredProjects(tempProjects);
+  }, [searchTerm, filterStatus, allProjects]);
 
   // Handle creating a new wireframe
   const handleCreateWireframe = async (e) => {
     e.preventDefault();
-
-    if (!newWireframeName.trim() || !activeProjectId) {
-      return;
-    }
+    if (!newWireframeName.trim() || !projectToCreateWireframe) return;
 
     try {
       setIsCreatingWireframe(true);
-      const response = await createWireframe(activeProjectId, { name: newWireframeName });
+      const response = await createWireframe(projectToCreateWireframe.id, { name: newWireframeName });
 
-      console.log(response);
-      // Update wireframes list
-      setWireframes(prev => ({
-        ...prev,
-        [activeProjectId]: [...(prev[activeProjectId] || []), response.data]
-      }));
+      const newProjects = allProjects.map(p => {
+        if (p.id === projectToCreateWireframe.id) {
+          return {
+            ...p,
+            wireframes: [...p.wireframes, response.data.wireframe]
+          };
+        }
+        return p;
+      });
+      setAllProjects(newProjects);
 
-      // Reset form
       setNewWireframeName('');
+      setIsModalOpen(false);
 
-      // Prepare wireframe data to pass to the editor
+      setToastMessage(`Wireframe "${response.data.wireframe.name}" created successfully!`);
+      setTimeout(() => setToastMessage(''), 3000);
+
       const wireframeData = encodeURIComponent(JSON.stringify(response));
-
-      // Navigate to the editor with the new wireframe and pass data
-      navigate(`/project/${activeProjectId}/${response.data.wireframe.id}?wireframeData=${wireframeData}`);
+      navigate(`/project/${projectToCreateWireframe.id}/${response.data.wireframe.id}?wireframeData=${wireframeData}`);
     } catch (err) {
       console.error('Error creating wireframe:', err);
       setError('Failed to create wireframe. Please try again.');
@@ -99,7 +99,6 @@ const DashboardPage = () => {
     }
   };
 
-  // Handle logout
   const handleLogout = async () => {
     try {
       await logout();
@@ -110,201 +109,241 @@ const DashboardPage = () => {
     }
   };
 
-  // Loading state
-  if (isLoading && projects.length === 0) {
+  const renderProjectStatusPill = (status) => {
+    const formattedStatus = status.replace('_', ' ');
+    const statusClasses = STATUS_STYLES[status] || 'bg-gray-100 text-gray-800';
     return (
-      <div className="flex items-center justify-center h-screen bg-slate-50">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
-      </div>
+        <span className={`text-xs font-semibold px-2 py-1 rounded-full uppercase ${statusClasses}`}>
+        {formattedStatus}
+      </span>
+    );
+  };
+
+  const ProjectCard = ({ project }) => {
+    const sortedWireframes = [...project.wireframes].sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)).slice(0, 3);
+
+    return (
+        <div className="bg-white rounded-xl shadow-lg border border-slate-200 transition-all duration-300 ease-in-out hover:shadow-2xl hover:scale-[1.01]">
+          <div className="p-6">
+            <div className="flex justify-between items-start mb-4">
+              <h2 className="text-xl font-bold text-slate-800 leading-tight pr-4">{project.name}</h2>
+              {project.status && renderProjectStatusPill(project.status)}
+            </div>
+            <p className="text-sm text-slate-500 mb-4">{project.description}</p>
+            <div className="text-sm text-slate-500 mb-4">
+              {project.user_role && <p className="font-medium text-slate-600 mb-1">Role: <span className="font-normal">{project.user_role}</span></p>}
+              <p>{project.wireframes.length} Wireframes</p>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-200 p-6 pt-4">
+            <h3 className="text-md font-bold text-slate-700 mb-3">Recent Wireframes</h3>
+
+            {sortedWireframes.length > 0 ? (
+                <div className="grid grid-cols-3 gap-3">
+                  {sortedWireframes.map(wireframe => (
+                      <div
+                          key={wireframe.id}
+                          onClick={() => navigate(`/project/${project.id}/${wireframe.id}`)}
+                          className="bg-slate-50 rounded-lg p-2 flex flex-col items-center justify-center border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors group relative"
+                      >
+                        <div className="w-full h-16 bg-slate-200 rounded-md mb-2 flex items-center justify-center overflow-hidden">
+                          <svg className="w-10 h-10 text-slate-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M4 14.899A7 7 0 0 1 11 9h1a7 7 0 0 1 6.5 4.399" />
+                            <path d="M16 16.299A3 3 0 0 1 12 19a3 3 0 0 1-4-2.701" />
+                            <rect width="18" height="13" x="3" y="6" rx="2" ry="2" />
+                            <path d="M7 11h.001" />
+                            <path d="M11 11h.001" />
+                            <path d="M15 11h.001" />
+                          </svg>
+                        </div>
+                        <p className="text-xs font-semibold text-slate-700 w-full truncate text-center" title={wireframe.name}>{wireframe.name}</p>
+                      </div>
+                  ))}
+                </div>
+            ) : (
+                <div className="flex flex-col items-center justify-center p-4 bg-slate-50 rounded-lg border border-dashed border-slate-300">
+                  <p className="text-sm font-medium text-slate-600 mb-2 text-center">No wireframes yet.</p>
+                  <button
+                      onClick={() => {
+                        setProjectToCreateWireframe(project);
+                        setIsModalOpen(true);
+                      }}
+                      className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-md"
+                  >
+                    + Start One
+                  </button>
+                </div>
+            )}
+          </div>
+        </div>
+    );
+  };
+
+  if (isLoading) {
+    return (
+        <div className="flex flex-col items-center justify-center h-screen bg-slate-50">
+          <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-500"></div>
+          <p className="mt-4 text-slate-500">Loading projects...</p>
+        </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
-          <h1 className="text-2xl font-bold text-slate-800">Wireframe Pro</h1>
-          <div className="flex items-center gap-4">
-            {user && (
-              <span className="text-sm text-slate-600">
+      <div className="min-h-screen bg-slate-100 font-inter">
+        {/* Toast Notification */}
+        {toastMessage && (
+            <div className="fixed bottom-4 right-4 z-50 p-4 rounded-lg shadow-xl bg-slate-800 text-white transition-opacity duration-300">
+              {toastMessage}
+            </div>
+        )}
+
+        {/* Header */}
+        <header className="bg-white shadow-sm sticky top-0 z-50">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+            <h1 className="text-2xl font-bold text-slate-900">Wireframe <span className="text-blue-600">Pro</span></h1>
+            <div className="flex items-center gap-4">
+              <button
+                  onClick={() => {
+                    setProjectToCreateWireframe(null);
+                    setIsModalOpen(true);
+                  }}
+                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md shadow-sm hover:bg-blue-700 transition-colors"
+              >
+                <span className="mr-1">+</span> New Project
+              </button>
+              {user && (
+                  <span className="text-sm text-slate-600 font-medium hidden sm:block">
                 {user.name || user.email}
               </span>
-            )}
-            <button
-              onClick={handleLogout}
-              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50"
-            >
-              Logout
-            </button>
+              )}
+              <button
+                  onClick={handleLogout}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50 transition-colors"
+              >
+                Logout
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {error && (
-          <div className="bg-red-50 border-l-4 border-red-500 p-4 mb-6">
-            <p className="text-sm text-red-700">{error}</p>
-          </div>
-        )}
+        {/* Main Content Area */}
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+          {error && (
+              <div className="bg-red-50 border-l-4 border-red-500 p-4 mb-8 rounded-lg">
+                <p className="text-sm text-red-700">{error}</p>
+              </div>
+          )}
 
-        {projects.length === 0 ? (
-          <div className="text-center py-12">
-            <h2 className="text-xl font-medium text-slate-700">No projects found</h2>
-            <p className="mt-2 text-sm text-slate-500">
-              You don't have any projects yet. Please contact your administrator to create one.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Project list */}
-            <div className="md:col-span-1">
-              <h2 className="text-lg font-medium text-slate-800 mb-4">Your Projects</h2>
-              <div className="bg-white rounded-lg shadow overflow-hidden">
-                <ul className="divide-y divide-slate-200">
-                  {projects.map(project => (
-                    <li key={project.id}>
-                      <div>
-                        <button
-                          onClick={() => handleProjectSelect(project.id)}
-                          className={`w-full px-4 py-3 text-left hover:bg-slate-50 transition-colors ${
-                            activeProjectId === project.id ? 'bg-blue-50 border-l-4 border-blue-500' : ''
-                          }`}
-                        >
-                          <h3 className="font-medium text-slate-800">{project.name}</h3>
-                          {project.description && (
-                            <p className="text-sm text-slate-500 mt-1 truncate">{project.description}</p>
-                          )}
-                        </button>
-                        <div className="px-4 pb-2">
-                          <button
-                            onClick={() => navigate(`/project/${project.id}/latest-wireframe`)}
-                            className="text-xs text-blue-600 hover:text-blue-800"
-                          >
-                            View Latest Wireframe
-                          </button>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 gap-4">
+            <div className="flex-1">
+              <h2 className="text-3xl font-bold text-slate-900 leading-tight">Your Projects</h2>
+              <p className="mt-1 text-slate-600">All your work, at a glance.</p>
+            </div>
+            <div className="flex-none flex items-center gap-4">
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <svg className="h-5 w-5 text-slate-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.346l3.328 3.328a.75.75 0 11-1.06 1.06l-3.328-3.328A7 7 0 012 9z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <input
+                    type="text"
+                    placeholder="Search projects or wireframes..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="block w-full sm:w-64 rounded-md border border-slate-300 py-2.5 pl-10 pr-3 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500 transition-colors"
+                />
+              </div>
+              <div className="flex space-x-2 overflow-x-auto">
+                {['all', 'active', 'on_hold', 'completed'].map(status => (
+                    <button
+                        key={status}
+                        onClick={() => setFilterStatus(status)}
+                        className={`
+                    px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap
+                    ${filterStatus === status ? 'bg-blue-600 text-white shadow-md' : 'bg-transparent text-slate-700 border border-slate-300 hover:bg-slate-100'}
+                    transition-colors
+                  `}
+                    >
+                      {status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' ')}
+                    </button>
+                ))}
               </div>
             </div>
+          </div>
 
-            {/* Wireframes */}
-            <div className="md:col-span-2">
-              {activeProjectId && (
-                <>
-                  <div className="flex justify-between items-center mb-4">
-                    <h2 className="text-lg font-medium text-slate-800">
-                      Wireframes for {projects.find(p => p.id === activeProjectId)?.name}
-                    </h2>
+          {filteredProjects.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+                {filteredProjects.map(project => (
+                    <ProjectCard key={project.id} project={project} />
+                ))}
+              </div>
+          ) : (
+              <div className="bg-white rounded-xl shadow-md p-8 text-center border border-dashed border-slate-300 mt-10">
+                <h3 className="text-xl font-medium text-slate-600">No Projects Found</h3>
+                <p className="text-sm text-slate-500 mt-2">
+                  It looks like there are no projects matching your criteria.
+                </p>
+                <button
+                    onClick={() => {
+                      setProjectToCreateWireframe(null);
+                      setIsModalOpen(true);
+                    }}
+                    className="mt-6 px-6 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-lg shadow-md hover:bg-blue-700 transition-colors"
+                >
+                  Create New Project
+                </button>
+              </div>
+          )}
+        </main>
+
+        {/* Custom Modal for New Wireframe */}
+        {isModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm transition-opacity duration-300">
+              <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg p-8 transition-transform duration-300 scale-95">
+                <h3 className="text-2xl font-bold text-slate-900 mb-6">
+                  Create New Wireframe
+                </h3>
+                <form onSubmit={handleCreateWireframe}>
+                  <div className="mb-6">
+                    <label htmlFor="wireframe-name" className="block text-sm font-medium text-slate-700 mb-2">
+                      Wireframe Name
+                    </label>
+                    <input
+                        type="text"
+                        id="wireframe-name"
+                        value={newWireframeName}
+                        onChange={(e) => setNewWireframeName(e.target.value)}
+                        className="block w-full rounded-md border border-slate-300 py-2.5 px-4 text-md placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500 transition-colors"
+                        placeholder="e.g., Homepage Redesign"
+                        required
+                    />
+                  </div>
+                  <div className="flex justify-end gap-3 mt-8">
                     <button
-                      onClick={() => document.getElementById('new-wireframe-dialog').showModal()}
-                      className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                        type="button"
+                        onClick={() => {
+                          setNewWireframeName('');
+                          setIsModalOpen(false);
+                        }}
+                        className="px-5 py-2.5 text-sm font-semibold text-slate-700 bg-transparent rounded-lg border border-slate-300 hover:bg-slate-100 transition-colors"
                     >
-                      + New Wireframe
+                      Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={isCreatingWireframe || !newWireframeName.trim()}
+                        className="px-5 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-lg shadow-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isCreatingWireframe ? 'Creating...' : 'Create'}
                     </button>
                   </div>
-
-                  {/* Wireframes grid */}
-                  {wireframes[activeProjectId]?.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {wireframes[activeProjectId].map(wireframe => (
-                        <div
-                          key={wireframe.id}
-                          className="bg-white rounded-lg shadow overflow-hidden hover:shadow-md transition-shadow"
-                        >
-                          <div className="h-32 bg-slate-100 border-b flex items-center justify-center">
-                            <svg
-                              className="w-12 h-12 text-slate-400"
-                              xmlns="http://www.w3.org/2000/svg"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                            >
-                              <rect width="18" height="18" x="3" y="3" rx="2" strokeWidth="2" />
-                              <path d="M3 9h18" strokeWidth="2" />
-                            </svg>
-                          </div>
-                          <div className="p-4">
-                            <h3 className="font-medium text-slate-800">{wireframe.name}</h3>
-                            <p className="text-xs text-slate-500 mt-1">
-                              {wireframe.updated_at
-                                ? `Updated ${new Date(wireframe.updated_at).toLocaleDateString()}`
-                                : 'New wireframe'}
-                            </p>
-                            <button
-                              onClick={() => navigate(`/project/${activeProjectId}/${wireframe.id}`)}
-                              className="mt-3 w-full px-3 py-1.5 text-sm font-medium text-blue-600 bg-blue-50 rounded-md hover:bg-blue-100 transition-colors"
-                            >
-                              Open
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="bg-white rounded-lg shadow p-6 text-center">
-                      <p className="text-slate-600">No wireframes found for this project.</p>
-                      <p className="text-sm text-slate-500 mt-1">
-                        Click the "New Wireframe" button to create one.
-                      </p>
-                    </div>
-                  )}
-                </>
-              )}
+                </form>
+              </div>
             </div>
-          </div>
         )}
-
-        {/* New Wireframe Dialog */}
-        <dialog id="new-wireframe-dialog" className="rounded-lg shadow-lg p-0 backdrop:bg-slate-900/50">
-          <div className="w-full max-w-md">
-            <div className="p-6">
-              <h3 className="text-lg font-medium text-slate-800 mb-4">Create New Wireframe</h3>
-              <form onSubmit={handleCreateWireframe}>
-                <div className="mb-4">
-                  <label htmlFor="wireframe-name" className="block text-sm font-medium text-slate-700 mb-1">
-                    Wireframe Name
-                  </label>
-                  <input
-                    type="text"
-                    id="wireframe-name"
-                    value={newWireframeName}
-                    onChange={(e) => setNewWireframeName(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-sm shadow-sm placeholder-slate-400
-                      focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                    placeholder="Enter wireframe name"
-                    required
-                  />
-                </div>
-                <div className="flex justify-end gap-2 mt-6">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewWireframeName('');
-                      document.getElementById('new-wireframe-dialog').close();
-                    }}
-                    className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isCreatingWireframe || !newWireframeName.trim()}
-                    className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {isCreatingWireframe ? 'Creating...' : 'Create'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </dialog>
-      </main>
-    </div>
+      </div>
   );
 };
 

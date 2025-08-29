@@ -5,7 +5,7 @@ import api from './axiosConfig';
  * @returns {Promise} - Response from the API with projects data
  */
 export const getProjects = async () => {
-  return api.get('/projects');
+  return api.get('/projects/with-wireframes');
 };
 
 /**
