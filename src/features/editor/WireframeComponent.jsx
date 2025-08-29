@@ -1,12 +1,19 @@
 import React, { useState } from 'react';
 import { ICONS } from './icons'; // Updated import path
 
-const DropdownMenu = ({ id, onSendToBack, onBringToFront, onDelete }) => {
+const DropdownMenu = ({ id, onSendToBack, onBringToFront, onDelete, onDuplicate }) => {
     const [isOpen, setIsOpen] = useState(false);
 
     const handleAction = (action, e) => {
         e.stopPropagation();
         action(id);
+        setIsOpen(false);
+    };
+
+    // Fix: Stop propagation for the duplicate action to prevent it from bubbling up to the WireframeComponent's onMouseDown handler
+    const handleDuplicateAction = (e) => {
+        e.stopPropagation();
+        onDuplicate(id);
         setIsOpen(false);
     };
 
@@ -23,6 +30,10 @@ const DropdownMenu = ({ id, onSendToBack, onBringToFront, onDelete }) => {
             {isOpen && (
                 <div className="absolute top-full right-0 z-50 mt-2 mr-2 w-40 bg-white rounded-md shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
                     <div className="py-1">
+                        <button onClick={(e) => handleAction(onDuplicate, e)} className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                            <div dangerouslySetInnerHTML={{ __html: ICONS.copy }} className="mr-2" />
+                            Duplicate
+                        </button>
                         <button onClick={(e) => handleAction(onBringToFront, e)} className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                             <div dangerouslySetInnerHTML={{ __html: ICONS.sendToFront }} className="mr-2" />
                             Bring to Front
@@ -42,7 +53,7 @@ const DropdownMenu = ({ id, onSendToBack, onBringToFront, onDelete }) => {
     );
 };
 
-const WireframeComponent = ({ data, isSelected, onMouseDown, onResizeStart, onDelete, onBringToFront, onSendToBack, children }) => {
+const WireframeComponent = ({ data, isSelected, onMouseDown, onResizeStart, onDelete, onBringToFront, onSendToBack, onDoubleClick, onDuplicate, children }) => {
     const { position, size } = data;
 
     return (
@@ -60,6 +71,7 @@ const WireframeComponent = ({ data, isSelected, onMouseDown, onResizeStart, onDe
                 backgroundColor: 'rgba(255,255,255,0.01)',
             }}
             onMouseDown={(e) => onMouseDown(e, data.id)}
+            onDoubleClick={() => onDoubleClick(data.id)}
         >
             {isSelected && (
                 <DropdownMenu
@@ -67,6 +79,7 @@ const WireframeComponent = ({ data, isSelected, onMouseDown, onResizeStart, onDe
                     onDelete={onDelete}
                     onBringToFront={onBringToFront}
                     onSendToBack={onSendToBack}
+                    onDuplicate={onDuplicate}
                 />
             )}
 

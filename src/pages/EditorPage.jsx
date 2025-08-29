@@ -166,6 +166,11 @@ const EditorPage = () => {
     setCurrentVersionId(id);
   };
 
+  // Step 1: Expose Control Over the Right Sidebar
+  const handleRequestOpenRightSidebar = useCallback(() => {
+    setIsRightSidebarCollapsed(false);
+  }, []);
+
   const handleBackToDashboard = useCallback(() => navigate('/'), [navigate]);
   const handleStartEditingName = useCallback(() => setIsEditingName(true), []);
   const handleNameChange = useCallback((newName) => setWireframeName(newName), []);
@@ -225,7 +230,7 @@ const EditorPage = () => {
               </div>
             </aside>
             <main ref={mainContainerRef} className="flex-grow bg-slate-100 overflow-auto">
-              <Canvas />
+              <Canvas onRequestOpenRightSidebar={handleRequestOpenRightSidebar} />
             </main>
             <aside className={`relative bg-white border-l border-slate-200 flex-shrink-0 transition-all duration-300 ease-in-out ${isRightSidebarCollapsed ? 'w-14' : 'w-72'}`}>
               <button

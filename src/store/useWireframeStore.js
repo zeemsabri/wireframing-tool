@@ -19,10 +19,16 @@ const useWireframeStore = create((set, get) => ({
    * @param {Object} data - The wireframe data
    */
   loadInitialData: (data) => {
-    set({
+    const initialState = {
       components: data.components || [],
       selectedIds: [],
       canvasSize: data.canvasSize || { width: 1920, height: 1080 },
+    };
+
+    set({
+      ...initialState,
+      history: [initialState],
+      historyIndex: 0,
     });
   },
 
@@ -34,7 +40,20 @@ const useWireframeStore = create((set, get) => ({
     set(state => {
       const maxZIndex = state.components.reduce((max, c) => Math.max(max, c.position?.z || 0), 0);
       const componentWithZIndex = { ...newComponent, position: { ...newComponent.position, z: maxZIndex + 1 } };
-      return { components: [...state.components, componentWithZIndex] };
+      const newComponents = [...state.components, componentWithZIndex];
+
+      const newHistory = state.history.slice(0, state.historyIndex + 1);
+      const newHistoryEntry = {
+        components: newComponents,
+        selectedIds: state.selectedIds,
+        canvasSize: state.canvasSize
+      };
+
+      return {
+        components: newComponents,
+        history: [...newHistory, newHistoryEntry],
+        historyIndex: state.historyIndex + 1
+      };
     });
   },
 
@@ -56,19 +75,44 @@ const useWireframeStore = create((set, get) => ({
         }
         return c;
       });
-      return { components: updatedComponents };
+
+      const newHistory = state.history.slice(0, state.historyIndex + 1);
+      const newHistoryEntry = {
+        components: updatedComponents,
+        selectedIds: state.selectedIds,
+        canvasSize: state.canvasSize
+      };
+
+      return {
+        components: updatedComponents,
+        history: [...newHistory, newHistoryEntry],
+        historyIndex: state.historyIndex + 1
+      };
     });
   },
-
   /**
    * Remove a component by ID.
    * @param {string} id - The ID of the component to remove
    */
   removeComponent: (id) => {
-    set(state => ({
-      components: state.components.filter(c => c.id !== id),
-      selectedIds: state.selectedIds.filter(sid => sid !== id)
-    }));
+    set(state => {
+      const newComponents = state.components.filter(c => c.id !== id);
+      const newSelectedIds = state.selectedIds.filter(sid => sid !== id);
+
+      const newHistory = state.history.slice(0, state.historyIndex + 1);
+      const newHistoryEntry = {
+        components: newComponents,
+        selectedIds: newSelectedIds,
+        canvasSize: state.canvasSize
+      };
+
+      return {
+        components: newComponents,
+        selectedIds: newSelectedIds,
+        history: [...newHistory, newHistoryEntry],
+        historyIndex: state.historyIndex + 1
+      };
+    });
   },
 
   /**
@@ -76,6 +120,9 @@ const useWireframeStore = create((set, get) => ({
    * @param {string} id - The ID of the component to bring to front
    */
   bringToFront: (id) => {
+    // First save current state to history
+    get()._saveToHistory();
+
     set(state => {
       const componentToMove = state.components.find(c => c.id === id);
       if (!componentToMove) return state;
@@ -95,6 +142,9 @@ const useWireframeStore = create((set, get) => ({
    * @param {string} id - The ID of the component to send to back
    */
   sendToBack: (id) => {
+    // First save current state to history
+    get()._saveToHistory();
+
     set(state => {
       const componentToMove = state.components.find(c => c.id === id);
       if (!componentToMove) return state;
@@ -114,6 +164,9 @@ const useWireframeStore = create((set, get) => ({
    * @param {Array} ids - The IDs of the components to select
    */
   selectComponents: (ids) => {
+    // First save current state to history
+    get()._saveToHistory();
+
     set({ selectedIds: ids });
   },
 
@@ -121,6 +174,9 @@ const useWireframeStore = create((set, get) => ({
    * Clear the current selection.
    */
   clearSelection: () => {
+    // First save current state to history
+    get()._saveToHistory();
+
     set({ selectedIds: [] });
   },
 
@@ -129,7 +185,141 @@ const useWireframeStore = create((set, get) => ({
    * @param {Object} size - The new canvas size
    */
   updateCanvasSize: (size) => {
-    set({ canvasSize: size });
+    set(state => {
+      const newHistory = state.history.slice(0, state.historyIndex + 1);
+      const newHistoryEntry = {
+        components: state.components,
+        selectedIds: state.selectedIds,
+        canvasSize: size
+      };
+
+      return {
+        canvasSize: size,
+        history: [...newHistory, newHistoryEntry],
+        historyIndex: state.historyIndex + 1
+      };
+    });
+  },
+
+  /**
+   * Undo the last action
+   */
+  undo: () => {
+    const { history, historyIndex } = get();
+
+    if (historyIndex > 0) {
+      const prevState = history[historyIndex - 1];
+      // Create new arrays to ensure reference changes trigger re-renders
+      const newComponents = JSON.parse(JSON.stringify(prevState.components));
+      const newSelectedIds = [...prevState.selectedIds];
+      const newCanvasSize = { ...prevState.canvasSize };
+
+      set({
+        components: newComponents,
+        selectedIds: newSelectedIds,
+        canvasSize: newCanvasSize,
+        historyIndex: historyIndex - 1
+      });
+    }
+  },
+
+  /**
+   * Redo the previously undone action
+   */
+  redo: () => {
+    const { history, historyIndex } = get();
+
+    if (history.length > 0 && historyIndex < history.length - 1) {
+      const nextState = history[historyIndex + 1];
+      // Create new arrays to ensure reference changes trigger re-renders
+      const newComponents = JSON.parse(JSON.stringify(nextState.components));
+      const newSelectedIds = [...nextState.selectedIds];
+      const newCanvasSize = { ...nextState.canvasSize };
+
+      set({
+        components: newComponents,
+        selectedIds: newSelectedIds,
+        canvasSize: newCanvasSize,
+        historyIndex: historyIndex + 1
+      });
+    }
+  },
+
+  // 1. Create the Duplication Logic in the State Store
+  /**
+   * Duplicates one or more components by ID
+   * @param {string[]} ids - The IDs of the components to duplicate
+   */
+  duplicateComponents: (ids) => {
+    set(state => {
+      const componentsToDuplicate = state.components.filter(c => ids.includes(c.id));
+      const newComponents = [...state.components];
+      const duplicatedIds = [];
+      let maxZIndex = state.components.reduce((max, c) => Math.max(max, c.position?.z || 0), 0);
+
+      componentsToDuplicate.forEach(comp => {
+        const newId = uuidv4();
+        maxZIndex += 1;
+        const duplicatedComponent = {
+          ...comp,
+          id: newId,
+          position: {
+            ...comp.position,
+            x: comp.position.x + 20,
+            y: comp.position.y + 20,
+            z: maxZIndex,
+          },
+        };
+        newComponents.push(duplicatedComponent);
+        duplicatedIds.push(newId);
+      });
+
+      const newHistory = state.history.slice(0, state.historyIndex + 1);
+      const newHistoryEntry = {
+        components: newComponents,
+        selectedIds: duplicatedIds,
+        canvasSize: state.canvasSize
+      };
+
+      return {
+        components: newComponents,
+        selectedIds: duplicatedIds,
+        history: [...newHistory, newHistoryEntry],
+        historyIndex: state.historyIndex + 1
+      };
+    });
+  },
+
+  /**
+   * Clear the entire state, resetting components, selection, and history
+   */
+  clearState: () => {
+    set({
+      components: [],
+      selectedIds: [],
+      canvasSize: { width: 1920, height: 1080 },
+      history: [],
+      historyIndex: -1
+    });
+  },
+
+  /**
+   * Save current state to history
+   * @private
+   */
+  _saveToHistory: () => {
+    const currentState = get();
+    const newHistory = currentState.history.slice(0, currentState.historyIndex + 1);
+    const newHistoryEntry = {
+      components: [...currentState.components],
+      selectedIds: [...currentState.selectedIds],
+      canvasSize: { ...currentState.canvasSize }
+    };
+
+    set({
+      history: [...newHistory, newHistoryEntry],
+      historyIndex: newHistory.length
+    });
   },
 }));
 

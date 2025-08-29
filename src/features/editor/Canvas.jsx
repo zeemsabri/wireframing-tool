@@ -3,7 +3,7 @@ import WireframeComponent from './WireframeComponent';
 import useWireframeStore from '../../store/useWireframeStore';
 import { COMPONENT_DEFS } from './componentDefinitions.jsx';
 
-const Canvas = () => {
+const Canvas = ({ onRequestOpenRightSidebar }) => {
     const canvasRef = useRef(null);
     const interactionRef = useRef({});
     const [marquee, setMarquee] = useState(null);
@@ -18,6 +18,8 @@ const Canvas = () => {
     const removeComponent = useWireframeStore(state => state.removeComponent);
     const bringToFront = useWireframeStore(state => state.bringToFront);
     const sendToBack = useWireframeStore(state => state.sendToBack);
+    // 3. Implement the Keyboard Shortcut and Connect the UI
+    const duplicateComponents = useWireframeStore(state => state.duplicateComponents);
 
     const GRID_SIZE = 20;
 
@@ -124,16 +126,34 @@ const Canvas = () => {
         window.addEventListener('mouseup', handleMouseUp);
     }, [handleMouseMove, handleMouseUp, getCanvasCoordinates]);
 
-    // Handle key presses for deleting components
+    const handleComponentDoubleClick = useCallback((id) => {
+        selectComponents([id]);
+        onRequestOpenRightSidebar();
+    }, [selectComponents, onRequestOpenRightSidebar]);
+
+    // Handle key presses for deleting and duplicating components
     useEffect(() => {
         const handleKeyDown = (e) => {
+            // Check if the user is typing in an input field and if so, do nothing.
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                return;
+            }
+
             if (e.key === 'Delete' || e.key === 'Backspace') {
-                if (e.key === 'Backspace' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
-                    e.preventDefault();
-                }
                 if (selectedIds.length > 0) {
-                    selectedIds.forEach(id => removeComponent(id));
+                    // Prevent the default backspace behavior of navigating back in the browser history
+                    if (e.key === 'Backspace') {
+                        e.preventDefault();
+                    }
+                    removeComponent(selectedIds);
                     clearSelection();
+                }
+            }
+            // Add Ctrl+D / Cmd+D for duplication
+            if (e.key === 'd' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                if (selectedIds.length > 0) {
+                    duplicateComponents(selectedIds);
                 }
             }
         };
@@ -141,7 +161,7 @@ const Canvas = () => {
         return () => {
             window.removeEventListener('keydown', handleKeyDown);
         };
-    }, [selectedIds, removeComponent, clearSelection]);
+    }, [selectedIds, removeComponent, clearSelection, duplicateComponents]);
 
     const sortedComponents = [...components].sort((a, b) => (a.position.z || 0) - (b.position.z || 0));
 
@@ -166,6 +186,8 @@ const Canvas = () => {
                         onDelete={() => removeComponent(component.id)}
                         onBringToFront={() => bringToFront(component.id)}
                         onSendToBack={() => sendToBack(component.id)}
+                        onDuplicate={() => duplicateComponents([component.id])}
+                        onDoubleClick={handleComponentDoubleClick}
                     >
                         {React.createElement(componentDef.component, component)}
                     </WireframeComponent>

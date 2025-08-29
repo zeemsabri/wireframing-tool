@@ -94,22 +94,22 @@ const TopBar = ({
             </div>
 
             {/* Center section - Undo/Redo */}
-            <div className="flex items-center gap-2">
-                <button
-                    disabled={!canUndo}
-                    onClick={undo}
-                    className="px-3 py-1.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                    Undo
-                </button>
-                <button
-                    disabled={!canRedo}
-                    onClick={redo}
-                    className="px-3 py-1.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                    Redo
-                </button>
-            </div>
+            {/*<div className="flex items-center gap-2">*/}
+            {/*    <button*/}
+            {/*        disabled={!canUndo}*/}
+            {/*        onClick={undo}*/}
+            {/*        className="px-3 py-1.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"*/}
+            {/*    >*/}
+            {/*        Undo*/}
+            {/*    </button>*/}
+            {/*    <button*/}
+            {/*        disabled={!canRedo}*/}
+            {/*        onClick={redo}*/}
+            {/*        className="px-3 py-1.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-md shadow-sm hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"*/}
+            {/*    >*/}
+            {/*        Redo*/}
+            {/*    </button>*/}
+            {/*</div>*/}
 
             {/* Right section - Save/Publish actions */}
             <div className="flex items-center gap-2">
