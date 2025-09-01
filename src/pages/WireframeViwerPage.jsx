@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getClientWireframeById, getCommentsForWireframe, postCommentOnWireframe, postWireframeFeedback } from '../api/clientApi';
+import { getClientWireframeById, getCommentsForWireframe, postCommentOnWireframe, postWireframeFeedback, resolveWireframeComment } from '../api/clientApi';
 import { COMPONENT_DEFS } from '../features/editor/componentDefinitions';
 import React from 'react';
 
@@ -41,6 +41,12 @@ const WireframeViewerPage = () => {
     const [feedbackText, setFeedbackText] = useState('');
     const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
     const [isCommentingMode, setIsCommentingMode] = useState(false);
+
+    // Sidebar comment interactions
+    const [replyDrafts, setReplyDrafts] = useState({}); // { [commentId]: string }
+    const [openReplyFor, setOpenReplyFor] = useState(null); // which parent comment is open for reply
+    const [submittingReplyFor, setSubmittingReplyFor] = useState(null);
+    const [resolvingFor, setResolvingFor] = useState(null);
 
     // Precompute components and sorted order (safe even while loading)
     const components = Array.isArray(wireframeData?.components) ? wireframeData.components : [];
@@ -199,6 +205,42 @@ const WireframeViewerPage = () => {
         setIsCommentingMode(prev => !prev);
     };
 
+    // Comment sidebar actions
+    const submitReply = async (parentId) => {
+        const body = (replyDrafts[parentId] || '').trim();
+        if (!body) return;
+        try {
+            setSubmittingReplyFor(parentId);
+            const projectId = localStorage.getItem('client_project_id');
+            await postCommentOnWireframe(projectId, wireframeId, { parent_id: parentId, content: body, text: body });
+            // refresh comments
+            const refreshed = await getCommentsForWireframe(projectId, wireframeId);
+            setComments(refreshed.data);
+            setReplyDrafts(prev => ({ ...prev, [parentId]: '' }));
+                        setOpenReplyFor(null);
+        } catch (e) {
+            console.error('Failed to post reply', e);
+            setError('Failed to post reply. Please try again.');
+        } finally {
+            setSubmittingReplyFor(null);
+        }
+    };
+
+    const resolveComment = async (parentId) => {
+        try {
+            setResolvingFor(parentId);
+            const projectId = localStorage.getItem('client_project_id');
+            await resolveWireframeComment(projectId, wireframeId, parentId);
+            const refreshed = await getCommentsForWireframe(projectId, wireframeId);
+            setComments(refreshed.data);
+        } catch (e) {
+            console.error('Failed to mark resolved', e);
+            setError('Failed to mark comment as resolved.');
+        } finally {
+            setResolvingFor(null);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-slate-100 font-sans p-8 flex flex-col lg:flex-row gap-8">
             <div className="flex-1 min-h-[600px] flex flex-col items-center">
@@ -302,11 +344,167 @@ const WireframeViewerPage = () => {
                     <div id="comments-panel" className="mt-2">
                         <div className="flex-1 overflow-y-auto pr-2 space-y-4">
                             {comments.length > 0 ? (
-                                comments.map((comment, index) => (
-                                    <div key={index} className="bg-slate-50 p-4 rounded-lg border border-slate-200">
-                                        <p className="text-sm font-semibold text-slate-800">{comment.user_name || "Client"}</p>
-                                        <p className="text-xs text-slate-500 mb-2">{new Date(comment.created_at).toLocaleString()}</p>
-                                        <p className="text-sm text-slate-700">{comment.text}</p>
+                                comments.map((comment) => (
+                                    <div key={comment.id} className="bg-slate-50 p-4 rounded-lg border border-slate-200 relative">
+                                        <div className="flex items-center justify-between">
+                                            <p className="text-sm font-semibold text-slate-800">{comment.creator_name || comment.user_name || "Client"}</p>
+                                            <p className="text-xs text-slate-500 pr-10">{new Date(comment.created_at).toLocaleString()}</p>
+                                            {comment.status !== 'resolved_comment' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => resolveComment(comment.id)}
+                                                    disabled={resolvingFor === comment.id}
+                                                    className="absolute top-2 right-2 inline-flex items-center justify-center w-8 h-8 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                                                    aria-label="Mark resolved"
+                                                    title="Mark resolved"
+                                                >
+                                                    <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-7.364 7.364a1 1 0 01-1.414 0L3.293 10.435a1 1 0 111.414-1.414l3.01 3.01 6.657-6.657a1 1 0 011.414 0z" clipRule="evenodd" />
+                                                    </svg>
+                                                </button>
+                                            )}
+                                        </div>
+                                        {comment.content || comment.text ? (
+                                            <p className="mt-1 text-sm text-slate-700">{comment.content || comment.text}</p>
+                                        ) : null}
+                                        {comment.context ? (
+                                            <button
+                                                type="button"
+                                                className="mt-2 inline-flex items-center text-xs text-blue-600 hover:text-blue-700"
+                                                onClick={() => {
+                                                    try {
+                                                        const { x, y, canvasWidth, canvasHeight } = comment.context;
+                                                        const cw = wireframeData?.canvasSize?.width || canvasWidth;
+                                                        const ch = wireframeData?.canvasSize?.height || canvasHeight;
+                                                        const targetX = (x / canvasWidth) * cw;
+                                                        const targetY = (y / canvasHeight) * ch;
+                                                        if (canvasRef.current) {
+                                                            const rect = canvasRef.current.getBoundingClientRect();
+                                                            const absY = rect.top + targetY;
+                                                            window.scrollTo({ top: Math.max(0, window.scrollY + (absY - window.innerHeight / 2)), behavior: 'smooth' });
+                                                            // flash a temporary marker
+                                                            const marker = document.createElement('div');
+                                                            marker.style.position = 'absolute';
+                                                            marker.style.left = `${targetX}px`;
+                                                            marker.style.top = `${targetY}px`;
+                                                            marker.style.width = '10px';
+                                                            marker.style.height = '10px';
+                                                            marker.style.borderRadius = '9999px';
+                                                            marker.style.background = '#2563eb';
+                                                            marker.style.transform = 'translate(-50%, -50%)';
+                                                            marker.style.zIndex = '10000';
+                                                            marker.style.boxShadow = '0 0 0 6px rgba(37,99,235,0.3)';
+                                                            canvasRef.current.appendChild(marker);
+                                                            setTimeout(() => {
+                                                                marker.remove();
+                                                            }, 1200);
+                                                        }
+                                                    } catch (e) {
+                                                        console.warn('Failed to scroll to comment context', e);
+                                                    }
+                                                }}
+                                            >
+                                                View on canvas
+                                            </button>
+                                        ) : null}
+
+                                        <div className="mt-2 flex items-center gap-2">
+                                            {comment.status === 'resolved_comment' && (
+                                                <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded bg-green-100 text-green-700 border border-green-200">Resolved</span>
+                                            )}
+                                        </div>
+
+                                        <div className="mt-3">
+                                            {openReplyFor === comment.id ? (
+                                                <>
+                                                    <textarea
+                                                        className="w-full h-20 p-2 text-sm border border-slate-300 rounded"
+                                                        placeholder="Write a reply..."
+                                                        value={replyDrafts[comment.id] || ''}
+                                                        onChange={(e) => setReplyDrafts(prev => ({ ...prev, [comment.id]: e.target.value }))}
+                                                    />
+                                                    <div className="mt-2 flex items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => submitReply(comment.id)}
+                                                            disabled={submittingReplyFor === comment.id || !(replyDrafts[comment.id] || '').trim()}
+                                                            className="px-3 py-1 text-xs text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50"
+                                                        >
+                                                            {submittingReplyFor === comment.id ? 'Replying...' : 'Reply'}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setOpenReplyFor(null); setReplyDrafts(prev => ({ ...prev, [comment.id]: '' })); }}
+                                                            className="px-3 py-1 text-xs text-slate-700 bg-slate-200 rounded hover:bg-slate-300"
+                                                        >
+                                                            Cancel
+                                                        </button>
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setOpenReplyFor(comment.id)}
+                                                    className="px-3 py-1 text-xs text-blue-700 bg-blue-50 rounded hover:bg-blue-100"
+                                                    aria-expanded={openReplyFor === comment.id}
+                                                >
+                                                    Reply
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {Array.isArray(comment.replies) && comment.replies.length > 0 && (
+                                            <div className="mt-3 pl-3 border-l border-slate-200 space-y-3">
+                                                {comment.replies.map((reply) => (
+                                                    <div key={reply.id} className="bg-white p-3 rounded border border-slate-200">
+                                                        <div className="flex items-center justify-between">
+                                                            <p className="text-sm font-semibold text-slate-800">{reply.creator_name || reply.user_name || "Client"}</p>
+                                                            <p className="text-xs text-slate-500">{new Date(reply.created_at).toLocaleString()}</p>
+                                                        </div>
+                                                        {reply.content || reply.text ? (
+                                                            <p className="mt-1 text-sm text-slate-700">{reply.content || reply.text}</p>
+                                                        ) : null}
+                                                        {reply.context ? (
+                                                            <button
+                                                                type="button"
+                                                                className="mt-2 inline-flex items-center text-xs text-blue-600 hover:text-blue-700"
+                                                                onClick={() => {
+                                                                    try {
+                                                                        const { x, y, canvasWidth, canvasHeight } = reply.context;
+                                                                        const cw = wireframeData?.canvasSize?.width || canvasWidth;
+                                                                        const ch = wireframeData?.canvasSize?.height || canvasHeight;
+                                                                        const targetX = (x / canvasWidth) * cw;
+                                                                        const targetY = (y / canvasHeight) * ch;
+                                                                        if (canvasRef.current) {
+                                                                            const rect = canvasRef.current.getBoundingClientRect();
+                                                                            const absY = rect.top + targetY;
+                                                                            window.scrollTo({ top: Math.max(0, window.scrollY + (absY - window.innerHeight / 2)), behavior: 'smooth' });
+                                                                            const marker = document.createElement('div');
+                                                                            marker.style.position = 'absolute';
+                                                                            marker.style.left = `${targetX}px`;
+                                                                            marker.style.top = `${targetY}px`;
+                                                                            marker.style.width = '10px';
+                                                                            marker.style.height = '10px';
+                                                                            marker.style.borderRadius = '9999px';
+                                                                            marker.style.background = '#2563eb';
+                                                                            marker.style.transform = 'translate(-50%, -50%)';
+                                                                            marker.style.zIndex = '10000';
+                                                                            marker.style.boxShadow = '0 0 0 6px rgba(37,99,235,0.3)';
+                                                                            canvasRef.current.appendChild(marker);
+                                                                            setTimeout(() => marker.remove(), 1200);
+                                                                        }
+                                                                    } catch (e) {
+                                                                        console.warn('Failed to scroll to reply context', e);
+                                                                    }
+                                                                }}
+                                                            >
+                                                                View on canvas
+                                                            </button>
+                                                        ) : null}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
                                 ))
                             ) : (

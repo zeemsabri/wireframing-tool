@@ -44,5 +44,14 @@ export const postCommentOnWireframe = async (projectId, wireframeId, commentData
  * Endpoint: /api/client-api/project/{projectId}/wireframe/{wireframeId}/feedback
  */
 export const postWireframeFeedback = async (projectId, wireframeId, payload) => {
+    // Backend treats feedback as a special kind of comment; send to comments endpoint
     return clientApi.post(`/client-api/project/${projectId}/wireframe/${wireframeId}/comments`, payload);
+};
+
+/**
+ * Mark a parent comment as resolved.
+ * Endpoint: /api/client-api/project/{project}/wireframe/{wireframeId}/comments/{commentId}/resolved_comment
+ */
+export const resolveWireframeComment = async (projectId, wireframeId, commentId) => {
+    return clientApi.post(`/client-api/project/${projectId}/wireframe/${wireframeId}/comments/${commentId}/resolved_comment`);
 };
