@@ -341,7 +341,7 @@ const EditorPage = () => {
         {/* Floating comments button */}
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-4">
           <button
-            onClick={() => setIsCommentsOpen(true)}
+            onClick={() => setIsCommentsOpen(prev => !prev)}
             className="flex items-center justify-center w-12 h-12 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 transition-colors"
             title="Comments"
           >
@@ -353,7 +353,7 @@ const EditorPage = () => {
 
         {/* Comments Panel overlay */}
         {isCommentsOpen && (
-          <div className="fixed top-20 right-6 z-[60] max-h-[80vh] overflow-hidden">
+          <div className="fixed top-20 right-6 z-[60] max-h-[80vh] w-[35vw] min-w-[360px] resize-x overflow-auto">
             <CommentsPanel
               comments={comments}
               onRefresh={refreshComments}
@@ -366,6 +366,7 @@ const EditorPage = () => {
               wireframeId={wireframeId}
               canvasRef={editorCanvasRef}
               canvasSize={canvasSize}
+              scrollContainerRef={mainContainerRef}
               isOpen={true}
               onClose={() => setIsCommentsOpen(false)}
               roleLabelFallback="User"

@@ -22,6 +22,7 @@ const CommentsPanel = ({
   wireframeId,
   canvasRef,
   canvasSize,
+  scrollContainerRef,
   isOpen,
   onClose,
   roleLabelFallback = 'User',
@@ -41,9 +42,22 @@ const CommentsPanel = ({
       const ch = canvasSize?.height || canvasHeight;
       const targetX = (x / canvasWidth) * cw;
       const targetY = (y / canvasHeight) * ch;
-      const rect = canvasRef.current.getBoundingClientRect();
-      const absY = rect.top + targetY;
-      window.scrollTo({ top: Math.max(0, window.scrollY + (absY - window.innerHeight / 2)), behavior: 'smooth' });
+
+      // Prefer scrolling the provided container (Editor) if available
+      if (scrollContainerRef?.current) {
+        const container = scrollContainerRef.current;
+        const nextLeft = Math.max(0, targetX - container.clientWidth / 2);
+        const nextTop = Math.max(0, targetY - container.clientHeight / 2);
+        container.scrollTo({ left: nextLeft, top: nextTop, behavior: 'smooth' });
+      } else {
+        // Fallback to window scroll (Viewer)
+        const rect = canvasRef.current.getBoundingClientRect();
+        const absY = window.scrollY + rect.top + targetY;
+        window.scrollTo({ top: Math.max(0, absY - window.innerHeight / 2), behavior: 'smooth' });
+      }
+
+      // flash a marker at the target location inside the canvas (prefer overlay if present)
+      const host = canvasRef.current.querySelector?.('.canvas-overlay') || canvasRef.current;
       const marker = document.createElement('div');
       marker.style.position = 'absolute';
       marker.style.left = `${targetX}px`;
@@ -55,7 +69,7 @@ const CommentsPanel = ({
       marker.style.transform = 'translate(-50%, -50%)';
       marker.style.zIndex = '10000';
       marker.style.boxShadow = '0 0 0 6px rgba(37,99,235,0.3)';
-      canvasRef.current.appendChild(marker);
+      host.appendChild(marker);
       setTimeout(() => marker.remove(), 1200);
     } catch (e) {
       console.warn('Failed to scroll to context', e);
@@ -106,7 +120,7 @@ const CommentsPanel = ({
   if (!isOpen) return null;
 
   return (
-    <div className="w-full lg:w-1/3 flex flex-col rounded-xl shadow-lg border border-slate-200 bg-white p-6">
+    <div className="w-full flex flex-col rounded-xl shadow-lg border border-slate-200 bg-white p-6">
       <div className="flex items-center justify-between mb-2">
         <h2 className="text-xl font-bold text-slate-800">Comments</h2>
         <button onClick={onClose} className="text-sm font-semibold text-blue-600 hover:text-blue-700">Hide</button>
