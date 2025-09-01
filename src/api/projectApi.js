@@ -27,3 +27,12 @@ export const getWireframesForProject = async (projectId) => {
 export const createWireframe = async (projectId, wireframeData) => {
   return api.post(`/projects/${projectId}/wireframes`, wireframeData);
 };
+
+/**
+ * Delete a wireframe from a project
+ * @param {number} projectId
+ * @param {number} wireframeId
+ */
+export const deleteWireframe = async (projectId, wireframeId) => {
+  return api.delete(`/projects/${projectId}/wireframes/${wireframeId}`);
+};

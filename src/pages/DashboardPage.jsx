@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getProjects, getWireframesForProject, createWireframe } from '../api/projectApi';
+import { getProjects, createWireframe } from '../api/projectApi';
 import { logout } from '../api/authApi';
 import { useAuth } from '../components/auth/AuthProvider';
 
@@ -123,7 +123,7 @@ const DashboardPage = () => {
     const sortedWireframes = [...project.wireframes].sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)).slice(0, 3);
 
     return (
-        <div className="bg-white rounded-xl shadow-lg border border-slate-200 transition-all duration-300 ease-in-out hover:shadow-2xl hover:scale-[1.01]">
+        <div className="bg-white rounded-xl shadow-lg border border-slate-200 transition-all duration-300 ease-in-out hover:shadow-2xl hover:scale-[1.01] cursor-pointer" onClick={() => navigate(`/project/${project.id}`)}>
           <div className="p-6">
             <div className="flex justify-between items-start mb-4">
               <h2 className="text-xl font-bold text-slate-800 leading-tight pr-4">{project.name}</h2>
@@ -139,33 +139,49 @@ const DashboardPage = () => {
           <div className="border-t border-slate-200 p-6 pt-4">
             <h3 className="text-md font-bold text-slate-700 mb-3">Recent Wireframes</h3>
 
+            {/* Always show Start One button and recent wireframes (if any) */}
             {sortedWireframes.length > 0 ? (
-                <div className="grid grid-cols-3 gap-3">
-                  {sortedWireframes.map(wireframe => (
-                      <div
-                          key={wireframe.id}
-                          onClick={() => navigate(`/project/${project.id}/${wireframe.id}`)}
-                          className="bg-slate-50 rounded-lg p-2 flex flex-col items-center justify-center border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors group relative"
-                      >
-                        <div className="w-full h-16 bg-slate-200 rounded-md mb-2 flex items-center justify-center overflow-hidden">
-                          <svg className="w-10 h-10 text-slate-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M4 14.899A7 7 0 0 1 11 9h1a7 7 0 0 1 6.5 4.399" />
-                            <path d="M16 16.299A3 3 0 0 1 12 19a3 3 0 0 1-4-2.701" />
-                            <rect width="18" height="13" x="3" y="6" rx="2" ry="2" />
-                            <path d="M7 11h.001" />
-                            <path d="M11 11h.001" />
-                            <path d="M15 11h.001" />
-                          </svg>
+                <>
+                  <div className="grid grid-cols-3 gap-3 mb-4">
+                    {sortedWireframes.map(wireframe => (
+                        <div
+                            key={wireframe.id}
+                            onClick={(e) => { e.stopPropagation(); navigate(`/project/${project.id}/${wireframe.id}`) }}
+                            className="bg-slate-50 rounded-lg p-2 flex flex-col items-center justify-center border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors group relative"
+                        >
+                          <div className="w-full h-16 bg-slate-200 rounded-md mb-2 flex items-center justify-center overflow-hidden">
+                            <svg className="w-10 h-10 text-slate-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M4 14.899A7 7 0 0 1 11 9h1a7 7 0 0 1 6.5 4.399" />
+                              <path d="M16 16.299A3 3 0 0 1 12 19a3 3 0 0 1-4-2.701" />
+                              <rect width="18" height="13" x="3" y="6" rx="2" ry="2" />
+                              <path d="M7 11h.001" />
+                              <path d="M11 11h.001" />
+                              <path d="M15 11h.001" />
+                            </svg>
+                          </div>
+                          <p className="text-xs font-semibold text-slate-700 w-full truncate text-center" title={wireframe.name}>{wireframe.name}</p>
                         </div>
-                        <p className="text-xs font-semibold text-slate-700 w-full truncate text-center" title={wireframe.name}>{wireframe.name}</p>
-                      </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                  <div className="flex">
+                    <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setProjectToCreateWireframe(project);
+                          setIsModalOpen(true);
+                        }}
+                        className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-md"
+                    >
+                      + Start One
+                    </button>
+                  </div>
+                </>
             ) : (
                 <div className="flex flex-col items-center justify-center p-4 bg-slate-50 rounded-lg border border-dashed border-slate-300">
                   <p className="text-sm font-medium text-slate-600 mb-2 text-center">No wireframes yet.</p>
                   <button
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         setProjectToCreateWireframe(project);
                         setIsModalOpen(true);
                       }}
@@ -232,6 +248,24 @@ const DashboardPage = () => {
               <p className="mt-1 text-slate-600">All your work, at a glance.</p>
             </div>
             <div className="flex-none flex items-center gap-4">
+              <button
+                aria-label="Create new wireframe"
+                onClick={() => {
+                  const targetProject = filteredProjects && filteredProjects.length > 0 ? filteredProjects[0] : null;
+                  if (targetProject) {
+                    setProjectToCreateWireframe(targetProject);
+                    setIsModalOpen(true);
+                  }
+                }}
+                disabled={!filteredProjects || filteredProjects.length === 0}
+                className={`hidden sm:inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-md shadow-md transition-colors ${filteredProjects && filteredProjects.length > 0 ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-slate-200 text-slate-500 cursor-not-allowed'}`}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                New Wireframe
+              </button>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <svg className="h-5 w-5 text-slate-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
