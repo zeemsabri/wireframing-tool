@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wireframe Viewer</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f3f4f6;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+        }
+        .container-wrapper {
+            position: relative;
+            background-color: #ffffff;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            overflow: hidden;
+            margin: 2rem;
+            min-width: 320px;
+        }
+        .wireframe-canvas {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+        .component {
+            position: absolute;
+            transition: all 0.3s ease-in-out;
+            background-color: #ffffff;
+            border-radius: 0.5rem;
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+            border: 1px solid #e5e7eb;
+        }
+        .testimonial-slide {
+            animation: slide-up 10s infinite linear;
+        }
+        @keyframes slide-up {
+            0% { transform: translateY(0%); }
+            25% { transform: translateY(-33.333%); }
+            50% { transform: translateY(-66.666%); }
+            75% { transform: translateY(-66.666%); }
+            100% { transform: translateY(0%); }
+        }
+        .testimonial-slide:hover {
+            animation-play-state: paused;
+        }
+    </style>
+</head>
+<body>
+
+<div id="root" class="w-full"></div>
+
+<script type="text/babel">
+    const { useState, useEffect } = React;
+    const componentsMap = {
+        Container: ({ content }) => (
+            <div className="p-4 bg-gray-100 rounded-md h-full flex items-center justify-center">
+                <p className="text-sm text-gray-400 font-semibold">{content.text}</p>
+            </div>
+        ),
+        Comment: ({ content }) => (
+            <div className="p-4 h-full flex flex-col justify-between">
+                <div className="flex items-center space-x-2 text-gray-600">
+                    <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.486 2 2 6.486 2 12s4.486 10 10 10 10-4.486 10-10S17.514 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+                    </svg>
+                    <span className="text-xs font-semibold">{content.author}</span>
+                </div>
+                <p className="text-sm text-gray-700 mt-2 flex-1">{content.commentText}</p>
+                <span className="text-xs text-gray-400 mt-2">{content.date}</span>
+            </div>
+        ),
+        TeamMember: ({ content }) => (
+            <div className="p-6 h-full flex flex-col items-center text-center">
+                <img src={content.memberImage} alt="Team Member" className="w-24 h-24 rounded-full mb-4 object-cover" />
+                <h4 className="text-lg font-bold text-gray-800">{content.memberName}</h4>
+                <p className="text-sm font-semibold text-gray-500 mb-2">{content.memberTitle}</p>
+                <p className="text-xs text-gray-600 overflow-y-auto flex-1">{content.memberBio}</p>
+            </div>
+        ),
+        TestimonialCarousel: ({ content }) => {
+            const testimonials = JSON.parse(content.testimonials);
+            return (
+                <div className="p-6 h-full flex flex-col justify-between overflow-hidden">
+                    <h4 className="text-lg font-bold text-gray-800 mb-4">{content.carouselTitle}</h4>
+                    <div className="relative overflow-hidden w-full h-full">
+                        <div className="testimonial-slide">
+                            {testimonials.map((testimonial, index) => (
+                                <div key={index} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                                    <p className="text-sm italic text-gray-700 mb-2">"{testimonial.quote}"</p>
+                                    <div className="text-right">
+                                        <p className="text-sm font-semibold text-gray-800">- {testimonial.customerName}</p>
+                                        <p className="text-xs text-gray-500">{testimonial.customerTitle}</p>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        },
+        ShoppingCartSummary: ({ content }) => {
+            const items = JSON.parse(content.items);
+            return (
+                <div className="p-6 h-full flex flex-col">
+                    <h4 className="text-lg font-bold text-gray-800 mb-4">{content.cartTitle}</h4>
+                    <ul className="flex-1 overflow-y-auto mb-4">
+                        {items.map((item, index) => (
+                            <li key={index} className="flex justify-between items-center text-sm py-2 border-b border-gray-200 last:border-b-0">
+                                <span className="text-gray-700">{item.name} (x{item.qty})</span>
+                                <span className="text-gray-900 font-semibold">{item.price}</span>
+                            </li>
+                        ))}
+                    </ul>
+                    <div className="border-t border-gray-300 pt-4">
+                        <div className="flex justify-between items-center text-md font-bold text-gray-900">
+                            <span>{content.totalText}</span>
+                            <span>{content.totalAmount}</span>
+                        </div>
+                    </div>
+                </div>
+            );
+        },
+    };
+
+    const App = () => {
+        const [wireframeData, setWireframeData] = useState(null);
+        const [error, setError] = useState(null);
+
+        useEffect(() => {
+            try {
+                // Get data from URL query parameter
+                const urlParams = new URLSearchParams(window.location.search);
+                const dataParam = urlParams.get('data');
+                if (dataParam) {
+                    const decodedData = decodeURIComponent(dataParam);
+                    const parsedData = JSON.parse(decodedData);
+                    if (parsedData && parsedData.components && parsedData.canvasSize) {
+                        setWireframeData(parsedData);
+                    } else {
+                        setError("Invalid wireframe data format. The data provided is missing 'components' or 'canvasSize' properties.");
+                    }
+                } else {
+                    setError("No wireframe data provided in the URL.");
+                }
+            } catch (e) {
+                console.error("Failed to parse wireframe data:", e);
+                setError("Failed to load wireframe data. Please ensure the URL data is valid.");
+            }
+        }, []);
+
+        if (error) {
+            return (
+                <div className="bg-white p-8 rounded-xl shadow-lg m-8 text-center text-red-600">
+                    <p>{error}</p>
+                </div>
+            );
+        }
+
+        if (!wireframeData) {
+            return (
+                <div className="flex flex-col items-center justify-center p-8">
+                    <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-500"></div>
+                    <p className="mt-4 text-gray-500">Loading wireframe...</p>
+                </div>
+            );
+        }
+
+        const sortedComponents = wireframeData.components.sort((a, b) => (a.position?.z || 0) - (b.position?.z || 0));
+
+        return (
+            <div className="container-wrapper" style={{ width: `${wireframeData.canvasSize.width / 2}px` }}>
+                <div className="wireframe-canvas" style={{ height: `${wireframeData.canvasSize.height / 2}px` }}>
+                    {sortedComponents.map(component => {
+                        const ComponentToRender = componentsMap[component.type];
+                        if (!ComponentToRender) {
+                            return (
+                                <div key={component.id} className="component p-4 bg-red-50 text-red-500" style={{
+                                    width: `${component.size.width / 2}px`,
+                                    height: `${component.size.height / 2}px`,
+                                    left: `${component.position.x / 2}px`,
+                                    top: `${component.position.y / 2}px`,
+                                    zIndex: component.position.z,
+                                }}>
+                                    <p className="text-sm text-center">Unknown Component Type: {component.type}</p>
+                                </div>
+                            );
+                        }
+                        return (
+                            <div key={component.id} className="component" style={{
+                                width: `${component.size.width / 2}px`,
+                                height: `${component.size.height / 2}px`,
+                                left: `${component.position.x / 2}px`,
+                                top: `${component.position.y / 2}px`,
+                                zIndex: component.position.z,
+                            }}>
+                                <ComponentToRender content={component.content} />
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    };
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+</script>
+
+</body>
+</html>

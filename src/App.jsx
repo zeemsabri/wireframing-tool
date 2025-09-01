@@ -6,6 +6,9 @@ import DashboardPage from './pages/DashboardPage'
 import ProjectDetailPage from './pages/ProjectDetailPage'
 import EditorPage from './pages/EditorPage'
 import LatestWireframeTest from './components/LatestWireframeTest'
+import ClientDashboard from './pages/ClientDashboard'
+import WireframeViewerPage from './pages/WIreframeViwerPage'
+import SharedPage from './pages/SharedPage'
 
 function App() {
   const { user } = useAuth()
@@ -27,6 +30,11 @@ function App() {
           </ProtectedRoute>
         }
       />
+
+      {/* Public Client routes */}
+      <Route path="/shared" element={<SharedPage />} />
+      <Route path="/client/dashboard" element={<ClientDashboard />} />
+      <Route path="/wireframe/:wireframeId" element={<WireframeViewerPage />} />
 
       <Route
         path="/project/:projectId"

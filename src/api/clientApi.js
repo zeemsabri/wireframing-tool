@@ -1,0 +1,40 @@
+import clientApi from './clientAxiosConfig';
+
+/**
+ * Verify the shared token with backend to obtain an auth_token and project_id.
+ * @param {string} token
+ * @returns {Promise<{data:{auth_token:string, project_id:number}}>} backend response
+ */
+export const verifySharedToken = async (token) => {
+    // Backend expects POST /client-api/verify with { token }
+    return clientApi.post('/client-api/verify', { token });
+};
+
+/**
+ * Fetches all wireframes for a single project that the client has access to.
+ * @param {number|string} projectId
+ */
+export const getClientProjectWireframes = async (projectId) => {
+    return clientApi.get(`/client-api/project/${projectId}/wireframes`);
+};
+
+/**
+ * Fetch a single wireframe by project and wireframe id.
+ */
+export const getClientWireframeById = async (projectId, wireframeId) => {
+    return clientApi.get(`/client-api/project/${projectId}/wireframe/${wireframeId}`);
+};
+
+/**
+ * Fetches comments for a specific wireframe (project-scoped).
+ */
+export const getCommentsForWireframe = async (projectId, wireframeId) => {
+    return clientApi.get(`/client-api/project/${projectId}/wireframe/${wireframeId}/comments`);
+};
+
+/**
+ * Posts a new comment on a wireframe (project-scoped).
+ */
+export const postCommentOnWireframe = async (projectId, wireframeId, commentData) => {
+    return clientApi.post(`/client-api/project/${projectId}/wireframe/${wireframeId}/comments`, commentData);
+};

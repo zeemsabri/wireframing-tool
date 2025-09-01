@@ -248,24 +248,7 @@ const DashboardPage = () => {
               <p className="mt-1 text-slate-600">All your work, at a glance.</p>
             </div>
             <div className="flex-none flex items-center gap-4">
-              <button
-                aria-label="Create new wireframe"
-                onClick={() => {
-                  const targetProject = filteredProjects && filteredProjects.length > 0 ? filteredProjects[0] : null;
-                  if (targetProject) {
-                    setProjectToCreateWireframe(targetProject);
-                    setIsModalOpen(true);
-                  }
-                }}
-                disabled={!filteredProjects || filteredProjects.length === 0}
-                className={`hidden sm:inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-md shadow-md transition-colors ${filteredProjects && filteredProjects.length > 0 ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-slate-200 text-slate-500 cursor-not-allowed'}`}
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-                New Wireframe
-              </button>
+
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <svg className="h-5 w-5 text-slate-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
