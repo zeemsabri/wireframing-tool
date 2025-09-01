@@ -1,10 +1,10 @@
-import React, { useRef, useCallback, useState, useEffect } from 'react';
+// src/features/editor/Canvas.jsx
+import React, { useRef, useCallback, useState, useEffect, forwardRef } from 'react';
 import WireframeComponent from './WireframeComponent';
 import useWireframeStore from '../../store/useWireframeStore';
 import { COMPONENT_DEFS } from './componentDefinitions.jsx';
 
-const Canvas = ({ onRequestOpenRightSidebar }) => {
-    const canvasRef = useRef(null);
+const Canvas = forwardRef(({ onRequestOpenRightSidebar }, ref) => {
     const interactionRef = useRef({});
     const [marquee, setMarquee] = useState(null);
 
@@ -18,16 +18,15 @@ const Canvas = ({ onRequestOpenRightSidebar }) => {
     const removeComponent = useWireframeStore(state => state.removeComponent);
     const bringToFront = useWireframeStore(state => state.bringToFront);
     const sendToBack = useWireframeStore(state => state.sendToBack);
-    // 3. Implement the Keyboard Shortcut and Connect the UI
     const duplicateComponents = useWireframeStore(state => state.duplicateComponents);
 
     const GRID_SIZE = 20;
 
     const getCanvasCoordinates = useCallback((e) => {
-        if (!canvasRef.current) return { x: 0, y: 0 };
-        const rect = canvasRef.current.getBoundingClientRect();
+        if (!ref.current) return { x: 0, y: 0 };
+        const rect = ref.current.getBoundingClientRect();
         return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    }, []);
+    }, [ref]);
 
     const handleMouseMove = useCallback((e) => {
         const { type, dragStart, marqueeStart } = interactionRef.current;
@@ -149,7 +148,6 @@ const Canvas = ({ onRequestOpenRightSidebar }) => {
                     clearSelection();
                 }
             }
-            // Add Ctrl+D / Cmd+D for duplication
             if (e.key === 'd' && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
                 if (selectedIds.length > 0) {
@@ -167,9 +165,9 @@ const Canvas = ({ onRequestOpenRightSidebar }) => {
 
     return (
         <div
-            ref={canvasRef}
+            ref={ref} // Now using the forwarded ref
             className="relative grid-background canvas-container"
-            style={{ width: canvasSize.width, height: canvasSize.height, zIndex: 1 }} // Added a base z-index to ensure components are on top of it
+            style={{ width: canvasSize.width, height: canvasSize.height, zIndex: 1 }}
             onMouseDown={handleCanvasMouseDown}
             tabIndex={0}
         >
@@ -206,6 +204,6 @@ const Canvas = ({ onRequestOpenRightSidebar }) => {
             )}
         </div>
     );
-};
+});
 
 export default Canvas;

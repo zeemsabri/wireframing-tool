@@ -150,7 +150,7 @@ export const publishVersion = async (projectId, wireframeId, data, name, version
 
     const params = versionId ? { version: versionId } : {};
 
-    return await api.post(`/projects/${projectId}/wireframes/${wireframeId}/publish`, payload, { params });
+    return await api.post(`/projects/${projectId}/wireframes/${wireframeId}/published`, payload, { params });
 
   } catch (error) {
     console.error('Error publishing version:', error.response?.data || error.message);
@@ -197,6 +197,19 @@ export const createWireframeAndVersion = async (projectId, data, name) => {
     return await api.post(`/projects/${projectId}/wireframes`, payload);
   } catch (error) {
     console.error('Error creating wireframe and version:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
+
+export const unpublishVersion = async (projectId, wireframeId) => {
+  if (!projectId || !wireframeId || wireframeId === 'undefined') {
+    return Promise.reject(new Error("Project ID and valid Wireframe ID are required."));
+  }
+  try {
+    return await api.post(`/projects/${projectId}/wireframes/${wireframeId}/draft`);
+  } catch (error) {
+    console.error('Error unpublishing version:', error.response?.data || error.message);
     throw error;
   }
 };

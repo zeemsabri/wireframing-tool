@@ -8,7 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import useWireframeStore from '../store/useWireframeStore';
 
 // API
-import { saveDraft, publishVersion, createNewVersion, getVersionData, createWireframeAndVersion, updateWireframeName } from '../api/editorApi';
+import { saveDraft, publishVersion, createNewVersion, getVersionData, createWireframeAndVersion, updateWireframeName, unpublishVersion } from '../api/editorApi';
 
 // Components
 import TopBar from '../features/editor/TopBar.jsx';
@@ -30,7 +30,7 @@ const EditorPage = () => {
   // Comments: editor-side (no /client-api/)
   const [comments, setComments] = useState([]);
   const [isCommentsOpen, setIsCommentsOpen] = useState(false);
-  const editorCanvasRef = useRef(null);
+  const editorCanvasRef = useRef(null); // Now a single, shared ref
   const [isRightSidebarCollapsed, setIsRightSidebarCollapsed] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -83,7 +83,8 @@ const EditorPage = () => {
           components: loadedComponents,
           canvasSize: loadedCanvasSize
         });
-        setWireframeInfo(data.wireframe);
+        const published = !!data.wireframe?.published_version_id || !!data.wireframe?.published || !!data.wireframe?.published_version;
+        setWireframeInfo({ ...data.wireframe, published });
         setWireframeName(data.wireframe.name);
         setCurrentVersionId(data.version.id);
       } else {
@@ -99,16 +100,8 @@ const EditorPage = () => {
 
   // Load wireframe data on mount and when version is selected
   useEffect(() => {
-    // capture reference to the rendered canvas DOM for view-on-canvas
-    if (mainContainerRef.current) {
-      const el = mainContainerRef.current.querySelector('.canvas-container');
-      if (el) {
-        editorCanvasRef.current = el;
-      }
-    }
     loadWireframeData(currentVersionId);
   }, [loadWireframeData, projectId, wireframeId, currentVersionId]);
-
 
   const handleAddComponent = useCallback((type) => {
     const def = COMPONENT_DEFS[type];
@@ -128,11 +121,6 @@ const EditorPage = () => {
       content: def.default.content
     };
     addComponent(newComponent);
-    // TODO: Re-enable and fix autosave functionality.
-    // The current autosave implementation is flawed. It should not be
-    // triggered directly by handleAddComponent. Instead, a more robust
-    // approach is needed to debounce user input and changes in the store.
-    // handleAutosave();
   }, [addComponent, components]);
 
   const handleSaveDraft = async () => {
@@ -167,8 +155,23 @@ const EditorPage = () => {
     try {
       setIsSaving(true);
       await publishVersion(projectId, wireframeId, { components, canvasSize }, wireframeName, currentVersionId);
+      setWireframeInfo(prev => prev ? { ...prev, published: true } : prev);
     } catch (error) {
       console.error('Error publishing version:', error);
+    } finally {
+      setIsSaving(false);
+      setVersionRefreshTrigger(prev => prev + 1);
+    }
+  };
+
+  const handleUnpublish = async () => {
+    if (!wireframeId) return;
+    try {
+      setIsSaving(true);
+      await unpublishVersion(projectId, wireframeId);
+      setWireframeInfo(prev => prev ? { ...prev, published: false } : prev);
+    } catch (error) {
+      console.error('Error unpublishing version:', error);
     } finally {
       setIsSaving(false);
       setVersionRefreshTrigger(prev => prev + 1);
@@ -227,38 +230,6 @@ const EditorPage = () => {
   }, [projectId, wireframeId]);
   useEffect(() => { refreshComments(); }, [refreshComments]);
 
-  // TODO: Re-enable and fix autosave functionality.
-  // This function is still needed, but its usage is commented out below.
-  /* const handleAutosave = useCallback(() => {
-    if (autosaveTimerRef.current) {
-      clearTimeout(autosaveTimerRef.current);
-    }
-    autosaveTimerRef.current = setTimeout(() => {
-      handleSaveDraft();
-    }, 3000);
-  }, [handleSaveDraft]);
-
-  // Use a subscribe to the store's state changes
-  useEffect(() => {
-    // TODO: Re-enable and fix autosave functionality.
-    // The current autosave logic is flawed because it triggers a save on every
-    // state change, which can lead to excessive API calls. It should be
-    // debounced and triggered by a more specific action, like a user finishing
-    // a drag or a series of text inputs.
-    // const unsubscribe = useWireframeStore.subscribe(
-    //     (state, prevState) => {
-    //         const componentsChanged = JSON.stringify(state.components) !== JSON.stringify(prevState.components);
-    //         const canvasSizeChanged = JSON.stringify(state.canvasSize) !== JSON.stringify(prevState.canvasSize);
-    //
-    //         if ((componentsChanged || canvasSizeChanged) && !state.isSaving) {
-    //             handleAutosave();
-    //         }
-    //     }
-    // );
-
-    // return () => unsubscribe();
-  }, []);
-*/
 
   if (isLoading) {
     return (
@@ -283,6 +254,7 @@ const EditorPage = () => {
           <TopBar
               onSaveDraft={handleSaveDraft}
               onPublish={handlePublish}
+              onUnpublish={handleUnpublish}
               onNewVersion={handleNewVersion}
               wireframeInfo={wireframeInfo}
               isSaving={isSaving}
@@ -293,7 +265,7 @@ const EditorPage = () => {
               onFinishEditingName={handleFinishEditingName}
               onBackToDashboard={handleBackToDashboard}
               hasWireframeId={!!wireframeId}
-              isSavingName={isSavingName} // Pass new state to TopBar
+              isSavingName={isSavingName}
               lastSavedTime={lastSavedTime}
           />
           <div className="flex flex-grow min-h-0">
@@ -311,7 +283,8 @@ const EditorPage = () => {
               </div>
             </aside>
             <main ref={mainContainerRef} className="flex-grow bg-slate-100 overflow-auto">
-              <Canvas onRequestOpenRightSidebar={handleRequestOpenRightSidebar} updateComponent={updateComponent} />
+              {/* Pass the ref to the Canvas component */}
+              <Canvas ref={editorCanvasRef} onRequestOpenRightSidebar={handleRequestOpenRightSidebar} updateComponent={updateComponent} />
             </main>
             <aside className={`relative bg-white border-l border-slate-200 flex-shrink-0 transition-all duration-300 ease-in-out ${isRightSidebarCollapsed ? 'w-14' : 'w-72'}`}>
               <button
@@ -341,9 +314,9 @@ const EditorPage = () => {
         {/* Floating comments button */}
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-4">
           <button
-            onClick={() => setIsCommentsOpen(prev => !prev)}
-            className="flex items-center justify-center w-12 h-12 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 transition-colors"
-            title="Comments"
+              onClick={() => setIsCommentsOpen(prev => !prev)}
+              className="flex items-center justify-center w-12 h-12 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 transition-colors"
+              title="Comments"
           >
             <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zm-4 0h-2v2h2V9z" clipRule="evenodd" />
@@ -353,26 +326,26 @@ const EditorPage = () => {
 
         {/* Comments Panel overlay */}
         {isCommentsOpen && (
-          <div className="fixed top-20 right-6 z-[60] max-h-[80vh] w-[35vw] min-w-[360px] resize-x overflow-auto">
-            <CommentsPanel
-              comments={comments}
-              onRefresh={refreshComments}
-              api={{
-                postComment: (pid, wid, body) => editorCommentsApi.postCommentOnWireframe(pid, wid, body),
-                postReply: (pid, wid, body) => editorCommentsApi.postReplyOnWireframe(pid, wid, body),
-                resolveComment: (pid, wid, cid) => editorCommentsApi.resolveWireframeComment(pid, wid, cid),
-              }}
-              projectId={projectId}
-              wireframeId={wireframeId}
-              canvasRef={editorCanvasRef}
-              canvasSize={canvasSize}
-              scrollContainerRef={mainContainerRef}
-              isOpen={true}
-              onClose={() => setIsCommentsOpen(false)}
-              roleLabelFallback="User"
-              allowNewComment={true}
-            />
-          </div>
+            <div className="fixed top-20 right-6 z-[60] max-h-[80vh] w-[35vw] min-w-[360px] resize-x overflow-auto">
+              <CommentsPanel
+                  comments={comments}
+                  onRefresh={refreshComments}
+                  api={{
+                    postComment: (pid, wid, body) => editorCommentsApi.postCommentOnWireframe(pid, wid, body),
+                    postReply: (pid, wid, body) => editorCommentsApi.postReplyOnWireframe(pid, wid, body),
+                    resolveComment: (pid, wid, cid) => editorCommentsApi.resolveWireframeComment(pid, wid, cid),
+                  }}
+                  projectId={projectId}
+                  wireframeId={wireframeId}
+                  canvasRef={editorCanvasRef} // Pass the shared ref
+                  canvasSize={canvasSize}
+                  scrollContainerRef={mainContainerRef}
+                  isOpen={true}
+                  onClose={() => setIsCommentsOpen(false)}
+                  roleLabelFallback="User"
+                  allowNewComment={true}
+              />
+            </div>
         )}
       </>
   );

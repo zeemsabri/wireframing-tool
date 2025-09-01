@@ -1,5 +1,4 @@
 import React from 'react';
-import useWireframeStore from '../../store/useWireframeStore';
 import { ICONS } from './icons'; // Updated import path
 
 /**
@@ -24,6 +23,7 @@ import { ICONS } from './icons'; // Updated import path
 const TopBar = ({
                     onSaveDraft,
                     onPublish,
+                    onUnpublish,
                     onNewVersion,
                     onBackToDashboard,
                     wireframeInfo,
@@ -38,12 +38,6 @@ const TopBar = ({
                     lastSavedTime = null
                 }) => {
     // Get state and actions from the store, with safe fallbacks
-    const canUndo = useWireframeStore(state => state.historyIndex > 0);
-    const canRedo = useWireframeStore(state =>
-        state.history && state.history.length > 0 && state.historyIndex < state.history.length - 1
-    );
-    const undo = useWireframeStore(state => state.undo);
-    const redo = useWireframeStore(state => state.redo);
 
     const formatTime = (date) => {
         if (!date) return '';
@@ -158,13 +152,18 @@ const TopBar = ({
                         Saved at {formatTime(lastSavedTime)}
                     </span>
                 )}
-                <button
-                    onClick={onPublish}
-                    disabled={isSaving || !hasWireframeId}
-                    className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-white bg-blue-600 border border-blue-600 rounded-md shadow-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                    Publish
-                </button>
+                {wireframeInfo?.published ? (
+                    <button
+                        onClick={onUnpublish}
+                        disabled={isSaving || !hasWireframeId}
+                        className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-white bg-amber-600 border border-amber-600 rounded-md shadow-sm hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="Unpublish this wireframe"
+                    >
+                        Unpublish
+                    </button>
+                ) : (
+                    <PublishWithConfirm onConfirm={onPublish} disabled={isSaving || !hasWireframeId} />
+                )}
 
                 <button
                     onClick={onNewVersion}
@@ -175,6 +174,34 @@ const TopBar = ({
                 </button>
             </div>
         </div>
+    );
+};
+
+const PublishWithConfirm = ({ onConfirm, disabled }) => {
+    const [open, setOpen] = React.useState(false);
+    return (
+        <>
+            <button
+                onClick={() => setOpen(true)}
+                disabled={disabled}
+                className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-white bg-blue-600 border border-blue-600 rounded-md shadow-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+                Publish
+            </button>
+            {open && (
+                <div className="fixed inset-0 z-[70] flex items-center justify-center">
+                    <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)}></div>
+                    <div className="relative bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-md p-6">
+                        <h3 className="text-lg font-semibold text-slate-800">Publish wireframe?</h3>
+                        <p className="mt-2 text-sm text-slate-600">Publishing will make the current version available to clients via the shared link.</p>
+                        <div className="mt-5 flex justify-end gap-2">
+                            <button onClick={() => setOpen(false)} className="px-3 py-1.5 text-sm text-slate-700 bg-slate-200 rounded hover:bg-slate-300">Cancel</button>
+                            <button onClick={async () => { setOpen(false); await onConfirm?.(); }} className="px-3 py-1.5 text-sm text-white bg-blue-600 rounded hover:bg-blue-700">Publish</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </>
     );
 };
 
