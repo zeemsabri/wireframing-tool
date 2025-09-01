@@ -14,6 +14,8 @@ import { saveDraft, publishVersion, createNewVersion, getVersionData, createWire
 import TopBar from '../features/editor/TopBar.jsx';
 import ComponentPalette from '../features/editor/ComponentPalette.jsx';
 import Canvas from '../features/editor/Canvas.jsx';
+import CommentsPanel from '../components/CommentsPanel.jsx';
+import * as editorCommentsApi from '../api/editorCommentsApi';
 import PropertiesPanel from '../features/editor/PropertiesPanel.jsx';
 import VersionsSidebar from '../features/editor/VersionsSidebar.jsx';
 import { COMPONENT_DEFS } from '../features/editor/componentDefinitions.jsx';
@@ -25,6 +27,10 @@ const EditorPage = () => {
   const { projectId, wireframeId } = useParams();
   const navigate = useNavigate();
   const [isLeftSidebarCollapsed, setIsLeftSidebarCollapsed] = useState(false);
+  // Comments: editor-side (no /client-api/)
+  const [comments, setComments] = useState([]);
+  const [isCommentsOpen, setIsCommentsOpen] = useState(false);
+  const editorCanvasRef = useRef(null);
   const [isRightSidebarCollapsed, setIsRightSidebarCollapsed] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -38,6 +44,8 @@ const EditorPage = () => {
   const [isSavingName, setIsSavingName] = useState(false); // New state for saving name
   const [lastSavedTime, setLastSavedTime] = useState(null);
   const autosaveTimerRef = useRef(null);
+  // Touch to avoid unused-var lint when autosave is disabled
+  useEffect(() => { void autosaveTimerRef.current; }, []);
 
   const loadInitialData = useWireframeStore(state => state.loadInitialData);
   const addComponent = useWireframeStore(state => state.addComponent);
@@ -91,6 +99,13 @@ const EditorPage = () => {
 
   // Load wireframe data on mount and when version is selected
   useEffect(() => {
+    // capture reference to the rendered canvas DOM for view-on-canvas
+    if (mainContainerRef.current) {
+      const el = mainContainerRef.current.querySelector('.canvas-container');
+      if (el) {
+        editorCanvasRef.current = el;
+      }
+    }
     loadWireframeData(currentVersionId);
   }, [loadWireframeData, projectId, wireframeId, currentVersionId]);
 
@@ -200,9 +215,21 @@ const EditorPage = () => {
     }
   }, [projectId, wireframeId, wireframeInfo, wireframeName]);
 
+  // Editor comments (no /client-api/)
+  const refreshComments = useCallback(async () => {
+    if (!projectId || !wireframeId) return;
+    try {
+      const res = await editorCommentsApi.getCommentsForWireframe(projectId, wireframeId);
+      setComments(res.data);
+    } catch (e) {
+      console.warn('Failed to fetch editor comments', e);
+    }
+  }, [projectId, wireframeId]);
+  useEffect(() => { refreshComments(); }, [refreshComments]);
+
   // TODO: Re-enable and fix autosave functionality.
   // This function is still needed, but its usage is commented out below.
-  const handleAutosave = useCallback(() => {
+  /* const handleAutosave = useCallback(() => {
     if (autosaveTimerRef.current) {
       clearTimeout(autosaveTimerRef.current);
     }
@@ -231,7 +258,7 @@ const EditorPage = () => {
 
     // return () => unsubscribe();
   }, []);
-
+*/
 
   if (isLoading) {
     return (
@@ -310,6 +337,42 @@ const EditorPage = () => {
             </aside>
           </div>
         </div>
+
+        {/* Floating comments button */}
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-4">
+          <button
+            onClick={() => setIsCommentsOpen(true)}
+            className="flex items-center justify-center w-12 h-12 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 transition-colors"
+            title="Comments"
+          >
+            <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zm-4 0h-2v2h2V9z" clipRule="evenodd" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Comments Panel overlay */}
+        {isCommentsOpen && (
+          <div className="fixed top-20 right-6 z-[60] max-h-[80vh] overflow-hidden">
+            <CommentsPanel
+              comments={comments}
+              onRefresh={refreshComments}
+              api={{
+                postComment: (pid, wid, body) => editorCommentsApi.postCommentOnWireframe(pid, wid, body),
+                postReply: (pid, wid, body) => editorCommentsApi.postReplyOnWireframe(pid, wid, body),
+                resolveComment: (pid, wid, cid) => editorCommentsApi.resolveWireframeComment(pid, wid, cid),
+              }}
+              projectId={projectId}
+              wireframeId={wireframeId}
+              canvasRef={editorCanvasRef}
+              canvasSize={canvasSize}
+              isOpen={true}
+              onClose={() => setIsCommentsOpen(false)}
+              roleLabelFallback="User"
+              allowNewComment={true}
+            />
+          </div>
+        )}
       </>
   );
 };
