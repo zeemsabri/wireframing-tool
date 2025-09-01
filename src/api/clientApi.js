@@ -6,8 +6,12 @@ import clientApi from './clientAxiosConfig';
  * @returns {Promise<{data:{auth_token:string, project_id:number}}>} backend response
  */
 export const verifySharedToken = async (token) => {
-    // Backend expects POST /client-api/verify with { token }
     return clientApi.post('/client-api/verify', { token });
+};
+
+export const requestClientMagicLink = async (email) => {
+    const baseUrl = window.location.origin;
+    return clientApi.post(`/client-magic-link?url=${baseUrl}/shared?token=`, { email });
 };
 
 /**

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import {useParams, useNavigate, redirect} from 'react-router-dom';
 import { getClientWireframeById, getCommentsForWireframe, postCommentOnWireframe, postWireframeFeedback, resolveWireframeComment } from '../api/clientApi';
 import { COMPONENT_DEFS } from '../features/editor/componentDefinitions';
 import React from 'react';
@@ -58,6 +58,7 @@ const WireframeViewerPage = () => {
             const projectId = localStorage.getItem('client_project_id');
             if (!authToken || !projectId) {
                 setError('Missing authorization. Please use your shared link to access the wireframe.');
+                navigate('/client/dashboard');
                 setIsLoading(false);
                 return;
             }
@@ -180,13 +181,19 @@ const WireframeViewerPage = () => {
             await postWireframeFeedback(projectId, wireframeId, payload);
             setFeedbackDraft(null);
             setFeedbackText('');
-            // Optional: refresh comments if you want to see the new feedback immediately
+            // Refresh comments in background so next open is latest
+            try {
+                const refreshed = await getCommentsForWireframe(projectId, wireframeId);
+                setComments(refreshed.data);
+            } catch (e) {
+                console.warn('Failed to refresh comments after feedback', e);
+            }
         } catch (err) {
             console.error('Failed to send feedback', err);
             setError('Failed to send feedback. Please try again.');
         } finally {
             setIsSubmittingFeedback(false);
-            setIsCommentsOpen(true); // Keep the sidebar open after submitting
+            // Do not auto-open the sidebar after submitting per requirement
             setIsCommentingMode(false); // Exit commenting mode
         }
     };
@@ -543,7 +550,17 @@ const WireframeViewerPage = () => {
                     </svg>
                 </button>
                 <button
-                    onClick={() => setIsCommentsOpen(true)}
+                    onClick={async () => {
+                        // Refresh comments each time the panel is opened
+                        try {
+                            const projectId = localStorage.getItem('client_project_id');
+                            const refreshed = await getCommentsForWireframe(projectId, wireframeId);
+                            setComments(refreshed.data);
+                        } catch (e) {
+                            console.warn('Failed to refresh comments before opening panel', e);
+                        }
+                        setIsCommentsOpen(true);
+                    }}
                     className="flex items-center justify-center w-12 h-12 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 transition-colors"
                     title="Comments"
                 >

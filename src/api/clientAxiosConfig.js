@@ -5,7 +5,7 @@
 import axios from 'axios';
 
 const clientApi = axios.create({
-    baseURL: 'https://crm.ozeeweb.com.au/api',
+    baseURL: 'http://localhost:8000/api',
     headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
