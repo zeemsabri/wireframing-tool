@@ -38,3 +38,11 @@ export const getCommentsForWireframe = async (projectId, wireframeId) => {
 export const postCommentOnWireframe = async (projectId, wireframeId, commentData) => {
     return clientApi.post(`/client-api/project/${projectId}/wireframe/${wireframeId}/comments`, commentData);
 };
+
+/**
+ * Post feedback when client clicks on the wireframe.
+ * Endpoint: /api/client-api/project/{projectId}/wireframe/{wireframeId}/feedback
+ */
+export const postWireframeFeedback = async (projectId, wireframeId, payload) => {
+    return clientApi.post(`/client-api/project/${projectId}/wireframe/${wireframeId}/comments`, payload);
+};

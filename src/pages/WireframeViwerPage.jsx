@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getClientWireframeById, getCommentsForWireframe, postCommentOnWireframe } from '../api/clientApi';
+import { getClientWireframeById, getCommentsForWireframe, postCommentOnWireframe, postWireframeFeedback } from '../api/clientApi';
 import { COMPONENT_DEFS } from '../features/editor/componentDefinitions';
 import React from 'react';
 
@@ -18,7 +18,7 @@ const ReadOnlyWireframeComponent = ({ data, children }) => {
                 zIndex: position.z,
             }}
         >
-            <div className="w-full h-full pointer-events-none">
+            <div className="w-full h-full">
                 {children}
             </div>
         </div>
@@ -34,6 +34,17 @@ const WireframeViewerPage = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
     const [isCommentsOpen, setIsCommentsOpen] = useState(false);
+
+    // Feedback state for click-to-comment (hooks must be before any early returns)
+    const canvasRef = useRef(null);
+    const [feedbackDraft, setFeedbackDraft] = useState(null); // {x, y, rect}
+    const [feedbackText, setFeedbackText] = useState('');
+    const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
+    const [isCommentingMode, setIsCommentingMode] = useState(false);
+
+    // Precompute components and sorted order (safe even while loading)
+    const components = Array.isArray(wireframeData?.components) ? wireframeData.components : [];
+    const sortedComponents = components.slice().sort((a, b) => (a.position?.z || 0) - (b.position?.z || 0));
 
     useEffect(() => {
         const fetchData = async () => {
@@ -112,8 +123,81 @@ const WireframeViewerPage = () => {
         );
     }
 
-    const components = Array.isArray(wireframeData?.components) ? wireframeData.components : [];
-    const sortedComponents = components.slice().sort((a, b) => (a.position?.z || 0) - (b.position?.z || 0));
+    const findTargetComponentId = (x, y) => {
+        // Find the top-most component that contains the point
+        const reversed = sortedComponents.slice().sort((a, b) => (b.position?.z || 0) - (a.position?.z || 0));
+        const hit = reversed.find(c =>
+            x >= c.position.x && x <= c.position.x + c.size.width &&
+            y >= c.position.y && y <= c.position.y + c.size.height
+        );
+        return hit?.id || null;
+    };
+
+    const handleCanvasClick = async (e) => {
+        if (!isCommentingMode) return;
+
+        if (e.target.closest('.feedback-bubble') || e.target.closest('.feedback-pin')) {
+            return;
+        }
+
+        if (!canvasRef.current) return;
+        const rect = canvasRef.current.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+
+        setFeedbackDraft({ x: Math.round(x), y: Math.round(y), rect });
+        setFeedbackText('');
+    };
+
+    const submitFeedback = async () => {
+        if (!feedbackDraft || isSubmittingFeedback) return;
+        const projectId = localStorage.getItem('client_project_id');
+        const canvasWidth = wireframeData?.canvasSize?.width || 1200;
+        const canvasHeight = wireframeData?.canvasSize?.height || 2500;
+        const targetComponentId = findTargetComponentId(feedbackDraft.x, feedbackDraft.y);
+
+        setIsSubmittingFeedback(true);
+
+        const payload = {
+            text: feedbackText || '',
+            context: {
+                x: feedbackDraft.x,
+                y: feedbackDraft.y,
+                canvasWidth,
+                canvasHeight,
+                targetComponentId,
+            },
+
+        };
+
+        try {
+            await postWireframeFeedback(projectId, wireframeId, payload);
+            setFeedbackDraft(null);
+            setFeedbackText('');
+            // Optional: refresh comments if you want to see the new feedback immediately
+        } catch (err) {
+            console.error('Failed to send feedback', err);
+            setError('Failed to send feedback. Please try again.');
+        } finally {
+            setIsSubmittingFeedback(false);
+            setIsCommentsOpen(true); // Keep the sidebar open after submitting
+            setIsCommentingMode(false); // Exit commenting mode
+        }
+    };
+
+    const cancelFeedback = () => {
+        setFeedbackDraft(null);
+        setFeedbackText('');
+        setIsCommentingMode(false);
+    };
+
+    const toggleCommentingMode = () => {
+        // If we're already in commenting mode and a draft is open, cancel it before toggling off.
+        if (isCommentingMode && feedbackDraft) {
+            cancelFeedback();
+        }
+        setIsCommentingMode(prev => !prev);
+    };
 
     return (
         <div className="min-h-screen bg-slate-100 font-sans p-8 flex flex-col lg:flex-row gap-8">
@@ -133,7 +217,14 @@ const WireframeViewerPage = () => {
                         height: `${(wireframeData?.canvasSize?.height || 2500)}px`
                     }}
                 >
-                    <div className="wireframe-canvas relative grid-background" style={{ width: `${(wireframeData?.canvasSize?.width || 1200)}px`, height: `${(wireframeData?.canvasSize?.height || 2500)}px` }}>
+                    <div
+                        ref={canvasRef}
+                        className={`wireframe-canvas relative grid-background ${isCommentingMode ? 'cursor-crosshair' : 'cursor-default'}`}
+                        style={{ width: `${(wireframeData?.canvasSize?.width || 1200)}px`, height: `${(wireframeData?.canvasSize?.height || 2500)}px` }}
+                        onClick={handleCanvasClick}
+                        aria-label="Wireframe canvas"
+                        role="application"
+                    >
                         {sortedComponents.map(component => {
                             const componentDef = COMPONENT_DEFS[component.type];
                             if (!componentDef) {
@@ -156,11 +247,46 @@ const WireframeViewerPage = () => {
                                 </ReadOnlyWireframeComponent>
                             );
                         })}
+
+                        {feedbackDraft && (
+                            <>
+                                {/* Blue dot / Pin */}
+                                <div
+                                    className="absolute z-[9999] w-3 h-3 bg-blue-600 rounded-full border-2 border-white shadow feedback-pin"
+                                    style={{ left: feedbackDraft.x, top: feedbackDraft.y, transform: 'translate(-50%, -50%)' }}
+                                    onClick={(e) => e.stopPropagation()}
+                                />
+                                {/* Bubble */}
+                                <div
+                                    className="absolute z-[9999] mt-2 w-64 bg-white border border-slate-200 rounded-lg shadow-lg p-3 feedback-bubble"
+                                    style={{ left: feedbackDraft.x, top: feedbackDraft.y + 10, transform: 'translateX(-50%)' }}
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    <textarea
+                                        autoFocus
+                                        className="w-full h-24 p-3 text-sm border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        placeholder="Add feedback about this spot..."
+                                        value={feedbackText}
+                                        onChange={(e) => setFeedbackText(e.target.value)}
+                                    />
+                                    <div className="mt-2 flex items-center justify-end gap-2">
+                                        <button onClick={cancelFeedback} className="px-3 py-1 text-sm text-slate-600 hover:text-slate-800">Cancel</button>
+                                        <button
+                                            onClick={submitFeedback}
+                                            disabled={isSubmittingFeedback || !feedbackText.trim()}
+                                            className="px-3 py-1 text-sm text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {isSubmittingFeedback ? 'Sending...' : 'Send'}
+                                        </button>
+                                    </div>
+                                </div>
+                            </>
+                        )}
                     </div>
                 </div>
             </div>
 
-            {isCommentsOpen ? (
+            {isCommentsOpen && (
                 <div className="w-full lg:w-1/3 flex flex-col rounded-xl shadow-lg border border-slate-200 bg-white p-6">
                     <div className="flex items-center justify-between mb-2">
                         <h2 className="text-xl font-bold text-slate-800">Comments</h2>
@@ -204,16 +330,30 @@ const WireframeViewerPage = () => {
                         </form>
                     </div>
                 </div>
-            ) : (
+            )}
+
+            <div className="fixed bottom-6 right-6 z-50 flex items-center gap-4">
+                <button
+                    onClick={toggleCommentingMode}
+                    className={`flex items-center justify-center w-12 h-12 rounded-full shadow-lg transition-all duration-300 ease-in-out
+                        ${isCommentingMode ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'}`
+                    }
+                    title={isCommentingMode ? 'Cancel Feedback' : 'Click to Add Feedback'}
+                >
+                    <svg className="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z" clipRule="evenodd" />
+                    </svg>
+                </button>
                 <button
                     onClick={() => setIsCommentsOpen(true)}
-                    className="fixed bottom-6 right-6 z-50 px-4 py-2 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700"
-                    aria-expanded={isCommentsOpen}
-                    aria-controls="comments-panel"
+                    className="flex items-center justify-center w-12 h-12 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 transition-colors"
+                    title="Comments"
                 >
-                    Comments
+                    <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zm-4 0h-2v2h2V9z" clipRule="evenodd" />
+                    </svg>
                 </button>
-            )}
+            </div>
         </div>
     );
 };
