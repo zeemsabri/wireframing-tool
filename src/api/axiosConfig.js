@@ -10,7 +10,7 @@ export const setToken = (token) => localStorage.setItem('auth_token', token);
 export const removeToken = () => localStorage.removeItem('auth_token');
 
 const api = axios.create({
-  baseURL: 'https://crm.ozeeweb.com.au/api',
+  baseURL: 'http://localhost:8000/api',
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
