@@ -37,6 +37,7 @@ const WireframeViewerPage = () => {
 
     // Feedback state for click-to-comment (hooks must be before any early returns)
     const canvasRef = useRef(null);
+    const canvasScrollRef = useRef(null);
     const [feedbackDraft, setFeedbackDraft] = useState(null); // {x, y, rect}
     const [feedbackText, setFeedbackText] = useState('');
     const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
@@ -249,9 +250,9 @@ const WireframeViewerPage = () => {
     };
 
     return (
-        <div className="min-h-screen bg-slate-100 font-sans p-8 flex flex-col lg:flex-row gap-8">
-            <div className="flex-1 min-h-[600px] flex flex-col items-center">
-                <div className="flex items-center justify-between w-full max-w-4xl mb-6">
+        <div className="min-h-screen bg-slate-100 font-sans p-8 flex flex-col lg:flex-row gap-8 overflow-hidden">
+            <div className="flex-1 min-w-0 min-h-[600px] flex flex-col">
+                <div className="flex items-center justify-between w-full mb-6">
                     <button onClick={handleBackToDashboard} className="flex items-center text-slate-600 hover:text-blue-600 transition-colors">
                         <svg className="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 20 20">
                             <path fillRule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd"></path>
@@ -260,83 +261,88 @@ const WireframeViewerPage = () => {
                     </button>
                 </div>
                 <div
-                    className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-auto"
-                    style={{
-                        width: `${(wireframeData?.canvasSize?.width || 1200)}px`,
-                        height: `${(wireframeData?.canvasSize?.height || 2500)}px`
-                    }}
+                    ref={canvasScrollRef}
+                    className="flex-1 min-h-0 bg-white rounded-xl shadow-lg border border-slate-200 overflow-auto"
                 >
                     <div
-                        ref={canvasRef}
-                        className={`wireframe-canvas relative grid-background ${isCommentingMode ? 'cursor-crosshair' : 'cursor-default'}`}
-                        style={{ width: `${(wireframeData?.canvasSize?.width || 1200)}px`, height: `${(wireframeData?.canvasSize?.height || 2500)}px` }}
-                        onClick={handleCanvasClick}
-                        aria-label="Wireframe canvas"
-                        role="application"
+                        className="relative"
+                        style={{
+                            width: `${(wireframeData?.canvasSize?.width || 1200)}px`,
+                            height: `${(wireframeData?.canvasSize?.height || 2500)}px`
+                        }}
                     >
-                        {sortedComponents.map(component => {
-                            const componentDef = COMPONENT_DEFS[component.type];
-                            if (!componentDef) {
+                        <div
+                            ref={canvasRef}
+                            className={`wireframe-canvas relative grid-background ${isCommentingMode ? 'cursor-crosshair' : 'cursor-default'}`}
+                            style={{ width: '100%', height: '100%' }}
+                            onClick={handleCanvasClick}
+                            aria-label="Wireframe canvas"
+                            role="application"
+                        >
+                            {sortedComponents.map(component => {
+                                const componentDef = COMPONENT_DEFS[component.type];
+                                if (!componentDef) {
+                                    return (
+                                        <div key={component.id} className="absolute p-4 bg-red-50 text-red-500" style={{
+                                            width: `${component.size.width}px`,
+                                            height: `${component.size.height}px`,
+                                            left: `${component.position.x}px`,
+                                            top: `${component.position.y}px`,
+                                            zIndex: component.position.z,
+                                        }}>
+                                            <p className="text-sm text-center">Unknown Component Type: {component.type}</p>
+                                        </div>
+                                    );
+                                }
+                                const RenderComponent = componentDef.component;
                                 return (
-                                    <div key={component.id} className="absolute p-4 bg-red-50 text-red-500" style={{
-                                        width: `${component.size.width}px`,
-                                        height: `${component.size.height}px`,
-                                        left: `${component.position.x}px`,
-                                        top: `${component.position.y}px`,
-                                        zIndex: component.position.z,
-                                    }}>
-                                        <p className="text-sm text-center">Unknown Component Type: {component.type}</p>
-                                    </div>
+                                    <ReadOnlyWireframeComponent key={component.id} data={component}>
+                                        <RenderComponent content={component.content} size={component.size} />
+                                    </ReadOnlyWireframeComponent>
                                 );
-                            }
-                            const RenderComponent = componentDef.component;
-                            return (
-                                <ReadOnlyWireframeComponent key={component.id} data={component}>
-                                    <RenderComponent content={component.content} size={component.size} />
-                                </ReadOnlyWireframeComponent>
-                            );
-                        })}
+                            })}
 
-                        {feedbackDraft && (
-                            <>
-                                {/* Blue dot / Pin */}
-                                <div
-                                    className="absolute z-[9999] w-3 h-3 bg-blue-600 rounded-full border-2 border-white shadow feedback-pin"
-                                    style={{ left: feedbackDraft.x, top: feedbackDraft.y, transform: 'translate(-50%, -50%)' }}
-                                    onClick={(e) => e.stopPropagation()}
-                                />
-                                {/* Bubble */}
-                                <div
-                                    className="absolute z-[9999] mt-2 w-64 bg-white border border-slate-200 rounded-lg shadow-lg p-3 feedback-bubble"
-                                    style={{ left: feedbackDraft.x, top: feedbackDraft.y + 10, transform: 'translateX(-50%)' }}
-                                    onClick={(e) => e.stopPropagation()}
-                                >
-                                    <textarea
-                                        autoFocus
-                                        className="w-full h-24 p-3 text-sm border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        placeholder="Add feedback about this spot..."
-                                        value={feedbackText}
-                                        onChange={(e) => setFeedbackText(e.target.value)}
+                            {feedbackDraft && (
+                                <>
+                                    {/* Blue dot / Pin */}
+                                    <div
+                                        className="absolute z-[9999] w-3 h-3 bg-blue-600 rounded-full border-2 border-white shadow feedback-pin"
+                                        style={{ left: feedbackDraft.x, top: feedbackDraft.y, transform: 'translate(-50%, -50%)' }}
+                                        onClick={(e) => e.stopPropagation()}
                                     />
-                                    <div className="mt-2 flex items-center justify-end gap-2">
-                                        <button onClick={cancelFeedback} className="px-3 py-1 text-sm text-slate-600 hover:text-slate-800">Cancel</button>
-                                        <button
-                                            onClick={submitFeedback}
-                                            disabled={isSubmittingFeedback || !feedbackText.trim()}
-                                            className="px-3 py-1 text-sm text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                                        >
-                                            {isSubmittingFeedback ? 'Sending...' : 'Send'}
-                                        </button>
+                                    {/* Bubble */}
+                                    <div
+                                        className="absolute z-[9999] mt-2 w-64 bg-white border border-slate-200 rounded-lg shadow-lg p-3 feedback-bubble"
+                                        style={{ left: feedbackDraft.x, top: feedbackDraft.y + 10, transform: 'translateX(-50%)' }}
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        <textarea
+                                            autoFocus
+                                            className="w-full h-24 p-3 text-sm border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            placeholder="Add feedback about this spot..."
+                                            value={feedbackText}
+                                            onChange={(e) => setFeedbackText(e.target.value)}
+                                        />
+                                        <div className="mt-2 flex items-center justify-end gap-2">
+                                            <button onClick={cancelFeedback} className="px-3 py-1 text-sm text-slate-600 hover:text-slate-800">Cancel</button>
+                                            <button
+                                                onClick={submitFeedback}
+                                                disabled={isSubmittingFeedback || !feedbackText.trim()}
+                                                className="px-3 py-1 text-sm text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            >
+                                                {isSubmittingFeedback ? 'Sending...' : 'Send'}
+                                            </button>
+                                        </div>
                                     </div>
-                                </div>
-                            </>
-                        )}
+                                </>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>
 
             {isCommentsOpen && (
-                <div className="w-full lg:w-1/3 flex flex-col rounded-xl shadow-lg border border-slate-200 bg-white p-6">
+                <div className="w-full lg:w-96 flex-shrink-0 min-h-0 flex flex-col rounded-xl shadow-lg border border-slate-200 bg-white p-6">
                     <div className="flex items-center justify-between mb-2">
                         <h2 className="text-xl font-bold text-slate-800">Comments</h2>
                         <button
@@ -348,8 +354,8 @@ const WireframeViewerPage = () => {
                             Hide
                         </button>
                     </div>
-                    <div id="comments-panel" className="mt-2">
-                        <div className="flex-1 overflow-y-auto pr-2 space-y-4">
+                    <div id="comments-panel" className="mt-2 flex flex-1 min-h-0 flex-col">
+                        <div className="flex-1 min-h-0 overflow-y-auto pr-2 space-y-4">
                             {comments.length > 0 ? (
                                 comments.map((comment) => (
                                     <div key={comment.id} className="bg-slate-50 p-4 rounded-lg border border-slate-200 relative">
@@ -386,9 +392,11 @@ const WireframeViewerPage = () => {
                                                         const targetX = (x / canvasWidth) * cw;
                                                         const targetY = (y / canvasHeight) * ch;
                                                         if (canvasRef.current) {
-                                                            const rect = canvasRef.current.getBoundingClientRect();
-                                                            const absY = rect.top + targetY;
-                                                            window.scrollTo({ top: Math.max(0, window.scrollY + (absY - window.innerHeight / 2)), behavior: 'smooth' });
+                                                            if (canvasScrollRef.current) {
+                                                                const nextLeft = Math.max(0, targetX - canvasScrollRef.current.clientWidth / 2);
+                                                                const nextTop = Math.max(0, targetY - canvasScrollRef.current.clientHeight / 2);
+                                                                canvasScrollRef.current.scrollTo({ left: nextLeft, top: nextTop, behavior: 'smooth' });
+                                                            }
                                                             // flash a temporary marker
                                                             const marker = document.createElement('div');
                                                             marker.style.position = 'absolute';
@@ -483,9 +491,11 @@ const WireframeViewerPage = () => {
                                                                         const targetX = (x / canvasWidth) * cw;
                                                                         const targetY = (y / canvasHeight) * ch;
                                                                         if (canvasRef.current) {
-                                                                            const rect = canvasRef.current.getBoundingClientRect();
-                                                                            const absY = rect.top + targetY;
-                                                                            window.scrollTo({ top: Math.max(0, window.scrollY + (absY - window.innerHeight / 2)), behavior: 'smooth' });
+                                                                            if (canvasScrollRef.current) {
+                                                                                const nextLeft = Math.max(0, targetX - canvasScrollRef.current.clientWidth / 2);
+                                                                                const nextTop = Math.max(0, targetY - canvasScrollRef.current.clientHeight / 2);
+                                                                                canvasScrollRef.current.scrollTo({ left: nextLeft, top: nextTop, behavior: 'smooth' });
+                                                                            }
                                                                             const marker = document.createElement('div');
                                                                             marker.style.position = 'absolute';
                                                                             marker.style.left = `${targetX}px`;
